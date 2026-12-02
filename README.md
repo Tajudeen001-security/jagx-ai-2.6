@@ -1,0 +1,138 @@
+# JagX AI 2.6
+
+A complete, runnable language-model stack: data pipeline, tokenizer, training,
+evaluation harness, inference server and demo UI — built by JagX / JRILICENSE.
+
+**Read this first:** the model shipped in this repo is `jagx-nano-2.6m`, a
+**3.15M-parameter** baseline trained from scratch on a synthetic smoke-test
+corpus. It is a *working end-to-end stack*, not a frontier model. Everything
+needed to scale it up (real corpus, LoRA fine-tune of an open base, GPU
+training) is in the repo and documented. See
+[`docs/WHAT_IS_NOT_DONE.md`](docs/WHAT_IS_NOT_DONE.md) for the honest gap list.
+
+---
+
+## Quick start
+
+```bash
+make install     # pinned deps
+make pipeline    # data -> train -> eval, end to end
+make serve       # http://localhost:8000  (demo UI at /)
+```
+
+Or step by step:
+
+```bash
+python -m jagx.prepare --source synthetic --out data/processed
+python -m jagx.train   --config configs/nano.json --data-dir data/processed
+python -m jagx.benchmark --adapter jagx
+python -m jagx.cli "Question: What is 17 + 25?
+Answer:"
+```
+
+## Architecture
+
+```
+jagx/
+  config.py     ModelConfig / TrainConfig (JSON-serialisable, saved with checkpoints)
+  runtime.py    thread control for constrained containers
+  tokenizer.py  byte-level BPE, pure Python, exact UTF-8 round-trip
+  data.py       corpus sources, cleaning, tokenizer training, uint16 shards, batching
+  model.py      decoder-only transformer: RMSNorm + RoPE + causal SDPA + SwiGLU
+  train.py      AdamW, cosine LR + warmup, grad clip, eval, checkpointing
+  evaluate.py   metrics + adapters (jagx / HF / OpenAI-compatible)
+  benchmark.py  CLI that runs the eval set against any adapter
+  finetune.py   LoRA fine-tune of an open-weight base (the scale-up path)
+  server.py     FastAPI: /health /v1/models /v1/completions /v1/chat + demo UI
+  cli.py        command-line inference
+eval/
+  jagx_eval_v1.json   fixed, versioned eval set
+  results/            benchmark output (JSON, one file per run)
+tests/                24 tests: tokenizer, model, data, scoring, server
+```
+
+### Model
+
+| Property | Value |
+|---|---|
+| Architecture | decoder-only transformer, pre-norm |
+| Norm | RMSNorm |
+| Positions | RoPE (rotary) |
+| Attention | multi-head causal, `F.scaled_dot_product_attention` |
+| FFN | SwiGLU |
+| Params | 3,147,456 |
+| Layers / d_model / heads | 4 / 192 / 6 |
+| Context | 256 tokens |
+| Vocab | 4,096 (byte-level BPE + 3 specials) |
+| Tied embeddings | yes |
+
+### Training
+
+AdamW ($$\beta_1=0.9, \beta_2=0.95$$), weight decay 0.1 on matrices only,
+gradient clipping at 1.0, linear warmup then cosine decay to 10% of peak LR.
+Seeds are fixed; `model_config.json` and `train_config.json` are written next to
+every checkpoint so a run is reproducible from the artefacts alone.
+
+## Evaluation
+
+The harness reports **exact-match**, **contains** and **perplexity** on a fixed
+eval set (`eval/jagx_eval_v1.json`, version 1.1.0). Baselines are pluggable:
+
+```bash
+# local model
+python -m jagx.benchmark --adapter jagx
+
+# open-weight baseline (needs requirements-hf.txt + weights)
+python -m jagx.benchmark --adapter hf --model-id Qwen/Qwen2.5-0.5B-Instruct
+
+# any OpenAI-compatible endpoint
+python -m jagx.benchmark --adapter openai \
+  --base-url https://api.openai.com/v1 --model gpt-4o-mini --api-key $OPENAI_API_KEY
+```
+
+A baseline that cannot run on the current machine is recorded as
+`status: "unavailable"` with the reason. It is never skipped silently and never
+given an invented score.
+
+**Measured results are in [`docs/EVAL_RESULTS.md`](docs/EVAL_RESULTS.md)**,
+with the exact eval set, hardware and date.
+
+## Scaling up — the realistic ladder
+
+A 2.6-class model cannot be trained from scratch on a laptop. The honest path:
+
+1. **This repo** — proves the whole stack works end to end (done).
+2. **LoRA fine-tune an open base** on your own data:
+   ```bash
+   pip install -r requirements-hf.txt && pip install datasets
+   python -m jagx.finetune --base Qwen/Qwen2.5-0.5B-Instruct \
+       --data data/sft.jsonl --out runs/jagx-lora
+   ```
+   Needs ~8 GB RAM for a 0.5B base; a GPU makes it fast.
+3. **Full fine-tune / continued pre-training** on rented GPUs (A100/H100) with
+   a real corpus. The training loop here is the reference implementation; at
+   scale you would swap in FSDP/DeepSpeed and a proper tokenizer.
+
+## Data
+
+See [`docs/DATA_CARD.md`](docs/DATA_CARD.md). The default corpus is generated
+locally and deterministically — no downloads, no licensing questions, fully
+reproducible. Point `--source file` or `--source hf` at a real corpus to train
+on real text.
+
+## Model card
+
+See [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md).
+
+## Tests
+
+```bash
+make test    # 24 tests
+```
+
+CI (`.github/workflows/ci.yml`) runs the tests plus a 20-step smoke train and a
+smoke eval on every push.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE). Copyright (c) 2026 JagX / JRILICENSE.
