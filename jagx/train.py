@@ -99,6 +99,10 @@ def train(
     history: list[dict] = []
     t0 = time.time()
     model.train()
+    best_val = float("inf")
+    best_step = 0
+    no_improve = 0
+    final_step = 0
 
     for step in range(start_step, tcfg.max_steps):
         lr = lr_at(step, tcfg)
@@ -137,22 +141,48 @@ def train(
                 },
                 out / "checkpoint.pt",
             )
+            # Keep a copy of the best-val checkpoint and stop on plateau.
+            if metrics["val_loss"] < best_val:
+                best_val = metrics["val_loss"]
+                best_step = step
+                no_improve = 0
+                torch.save(
+                    {
+                        "model": model.state_dict(),
+                        "model_config": mcfg.to_dict(),
+                        "train_config": tcfg.to_dict(),
+                        "step": step,
+                    },
+                    out / "checkpoint_best.pt",
+                )
+            else:
+                no_improve += 1
+                if tcfg.early_stop_patience and no_improve >= tcfg.early_stop_patience:
+                    print(f"[jagx] early stop at step {step}: val_loss plateaued "
+                          f"(best {best_val:.4f} @ {best_step})")
+                    break
 
-    torch.save(
-        {
-            "model": model.state_dict(),
-            "optimizer": optimizer.state_dict(),
-            "step": tcfg.max_steps - 1,
-            "model_config": mcfg.to_dict(),
-            "train_config": tcfg.to_dict(),
-        },
-        out / "checkpoint.pt",
-    )
+    # Ship the best-val weights, not the last step's.
+    if (out / "checkpoint_best.pt").exists():
+        best = torch.load(out / "checkpoint_best.pt", map_location=tcfg.device)
+        torch.save(
+            {
+                "model": best["model"],
+                "optimizer": optimizer.state_dict(),
+                "step": best["step"],
+                "model_config": mcfg.to_dict(),
+                "train_config": tcfg.to_dict(),
+            },
+            out / "checkpoint.pt",
+        )
+        model.load_state_dict(best["model"])
+        final_step = best["step"]
     (out / "history.json").write_text(json.dumps(history, indent=2))
     final = evaluate(model, val_ids, mcfg, tcfg)
     summary = {
         "params": n_params,
         "steps": tcfg.max_steps,
+        "best_step": final_step,
         "wall_seconds": round(time.time() - t0, 1),
         "final": final,
         "device": tcfg.device,
