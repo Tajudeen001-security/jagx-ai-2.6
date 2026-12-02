@@ -1,0 +1,76 @@
+{
+  "name": "jagx-eval-v1",
+  "version": "1.1.0",
+  "created": "2026-12-02",
+  "description": "Fixed evaluation set for JagX AI 2.6. Small, hand-written, and versioned so numbers are comparable across runs. It is a smoke-test benchmark, not a leaderboard.",
+  "splits": {
+    "arithmetic": {
+      "metric": "exact_match",
+      "description": "Two-operand integer arithmetic, answer only.",
+      "items": [
+        {"prompt": "Question: What is 17 + 25?\nAnswer:", "answer": "42"},
+        {"prompt": "Question: What is 63 - 28?\nAnswer:", "answer": "35"},
+        {"prompt": "Question: What is 12 * 7?\nAnswer:", "answer": "84"},
+        {"prompt": "Question: What is 91 + 8?\nAnswer:", "answer": "99"},
+        {"prompt": "Question: What is 50 - 19?\nAnswer:", "answer": "31"},
+        {"prompt": "Question: What is 9 * 9?\nAnswer:", "answer": "81"},
+        {"prompt": "Question: What is 44 + 37?\nAnswer:", "answer": "81"},
+        {"prompt": "Question: What is 100 - 64?\nAnswer:", "answer": "36"},
+        {"prompt": "Question: What is 6 * 11?\nAnswer:", "answer": "66"},
+        {"prompt": "Question: What is 23 + 58?\nAnswer:", "answer": "81"},
+        {"prompt": "Question: What is 72 - 45?\nAnswer:", "answer": "27"},
+        {"prompt": "Question: What is 8 * 12?\nAnswer:", "answer": "96"},
+        {"prompt": "Question: What is 35 + 46?\nAnswer:", "answer": "81"},
+        {"prompt": "Question: What is 84 - 39?\nAnswer:", "answer": "45"},
+        {"prompt": "Question: What is 7 * 13?\nAnswer:", "answer": "91"},
+        {"prompt": "Question: What is 56 + 27?\nAnswer:", "answer": "83"},
+        {"prompt": "Question: What is 90 - 12?\nAnswer:", "answer": "78"},
+        {"prompt": "Question: What is 4 * 15?\nAnswer:", "answer": "60"},
+        {"prompt": "Question: What is 68 + 24?\nAnswer:", "answer": "92"},
+        {"prompt": "Question: What is 75 - 38?\nAnswer:", "answer": "37"}
+      ]
+    },
+    "knowledge": {
+      "metric": "exact_match",
+      "description": "Short factual QA with a single canonical answer.",
+      "items": [
+        {"prompt": "Question: What is the capital of Nigeria?\nAnswer:", "answer": "Abuja"},
+        {"prompt": "Question: What is the capital of France?\nAnswer:", "answer": "Paris"},
+        {"prompt": "Question: What is the largest planet?\nAnswer:", "answer": "Jupiter"},
+        {"prompt": "Question: How many days are in a week?\nAnswer:", "answer": "seven"},
+        {"prompt": "Question: What does CPU stand for?\nAnswer:", "answer": "central processing unit"},
+        {"prompt": "Question: What is water made of?\nAnswer:", "answer": "hydrogen and oxygen"},
+        {"prompt": "Question: Who builds JagX AI?\nAnswer:", "answer": "JagX and JRILICENSE"},
+        {"prompt": "Question: What language is JagX AI written in?\nAnswer:", "answer": "Python"},
+        {"prompt": "Question: What is the capital of Japan?\nAnswer:", "answer": "Tokyo"},
+        {"prompt": "Question: How many continents are there?\nAnswer:", "answer": "seven"}
+      ]
+    },
+    "instruction": {
+      "metric": "contains",
+      "description": "Open instruction following; scored by whether the key phrase appears.",
+      "items": [
+        {"prompt": "Question: What is JagX AI 2.6?\nAnswer:", "answer": "language model"},
+        {"prompt": "Question: Describe what an engineer does.\nAnswer:", "answer": "design"},
+        {"prompt": "Question: What is a benchmark used for?\nAnswer:", "answer": "measure"},
+        {"prompt": "Question: Why do we test software?\nAnswer:", "answer": "correct"},
+        {"prompt": "Question: What is a dataset?\nAnswer:", "answer": "data"}
+      ]
+    },
+    "perplexity": {
+      "metric": "perplexity",
+      "description": "Held-out text for language-modelling quality. Lower is better.",
+      "items": [
+        {"text": "The engineer designs a circuit carefully."},
+        {"text": "The model tests a dataset in the lab."},
+        {"text": "The robot builds a prototype every morning."},
+        {"text": "The student improves a pipeline with the team."},
+        {"text": "The builder measures a benchmark before lunch."},
+        {"text": "Question: What is 17 + 25?\nAnswer: 42\n"},
+        {"text": "Question: What is 12 * 7?\nAnswer: 84\n"},
+        {"text": "Question: What is the capital of Nigeria?\nAnswer: The capital of Nigeria is Abuja.\n"}
+      ]
+    }
+  },
+  "changelog": "1.1.0: perplexity texts replaced with in-distribution sentences (1.0.0 used template combinations that never occur in training)."
+}
