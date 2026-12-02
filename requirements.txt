@@ -1,0 +1,12 @@
+# JagX AI 2.6 — pinned runtime dependencies
+# Verified on: Python 3.11.15, Debian Linux, CPU-only (1 vCPU / 2 GB RAM)
+torch==2.15.0
+numpy==2.3.4
+fastapi==0.121.2
+uvicorn==0.38.0
+pydantic==2.12.4
+httpx==0.28.1
+pytest==9.0.1
+
+# Optional: open-weight baseline + LoRA fine-tune path.
+# Not installed by default (needs >=8 GB RAM). Install with: pip install -r requirements-hf.txt
