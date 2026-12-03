@@ -20,6 +20,13 @@ class ImageInput:
             raise ValueError("image MIME type must be JPEG, PNG, or WebP")
         if not isinstance(self.data, bytes) or not self.data:
             raise ValueError("image data must be non-empty bytes")
+        signatures = {
+            "image/jpeg": self.data.startswith(b"\\xff\\xd8\\xff"),
+            "image/png": self.data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+            "image/webp": len(self.data) >= 12 and self.data.startswith(b"RIFF") and self.data[8:12] == b"WEBP",
+        }
+        if not signatures[self.mime_type]:
+            raise ValueError("image bytes do not match the declared MIME type")
         if len(self.data) > self.MAX_BYTES:
             raise ValueError("image exceeds the 5 MiB limit")
 
