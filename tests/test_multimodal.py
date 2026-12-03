@@ -199,3 +199,52 @@ def test_pdf_ocr_rejects_invalid_and_too_many_pages():
     pdf.close()
     with pytest.raises(ValueError, match="between 1 and 5 pages"):
         ocr_pdf(raw, FakeOCRProvider(), model="vision-ocr")
+
+
+def test_docx_extraction_reads_paragraphs_and_tables():
+    import io
+    from docx import Document
+    from jagx.multimodal import load_docx_document
+
+    doc = Document()
+    doc.add_paragraph("JagX Intelligence project")
+    table = doc.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "Region"
+    table.cell(0, 1).text = "West Africa"
+    stream = io.BytesIO()
+    doc.save(stream)
+    result = load_docx_document("brief.docx", stream.getvalue())
+    assert result.kind == "docx"
+    assert "JagX Intelligence project" in result.text
+    assert "West Africa" in result.text
+
+
+def test_xlsx_extraction_preserves_formulas_without_evaluating_them():
+    import io
+    from openpyxl import Workbook
+    from jagx.multimodal import load_xlsx_document
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Revenue"
+    sheet.append(["Country", "Revenue", "Formula"])
+    sheet.append(["Nigeria", 1200, "=B2*2"])
+    stream = io.BytesIO()
+    workbook.save(stream)
+    workbook.close()
+    result = load_xlsx_document("metrics.xlsx", stream.getvalue())
+    assert result.kind == "xlsx"
+    assert "Nigeria" in result.text
+    assert "1200" in result.text
+    assert "=B2*2" in result.text
+
+
+def test_office_parsers_reject_wrong_extension_malformed_and_oversized():
+    from jagx.multimodal import OfficeDocument, load_docx_document, load_xlsx_document
+
+    with pytest.raises(ValueError, match="end in .docx"):
+        load_docx_document("notes.txt", b"not a package")
+    with pytest.raises(ValueError, match="malformed"):
+        load_xlsx_document("metrics.xlsx", b"not a zip file")
+    with pytest.raises(ValueError, match="5 MiB"):
+        load_docx_document("large.docx", b"x" * (OfficeDocument.MAX_BYTES + 1))
