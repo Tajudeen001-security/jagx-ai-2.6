@@ -63,3 +63,72 @@ def test_index_page(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "JagX AI 2.6" in r.text
+
+
+
+def test_intelligence_api_requires_server_access_key(client, monkeypatch):
+    from jagx import server
+    monkeypatch.delenv("JAGX_API_ACCESS_KEY", raising=False)
+    r = client.post("/v1/intelligence/chat", json={"prompt": "Explain AI"})
+    assert r.status_code == 503
+    assert "disabled" in r.json()["detail"].lower()
+
+
+def test_intelligence_api_rejects_invalid_key(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    r = client.post(
+        "/v1/intelligence/chat",
+        headers={"X-JagX-API-Key": "wrong-secret"},
+        json={"prompt": "Explain AI"},
+    )
+    assert r.status_code == 401
+
+
+def test_intelligence_api_returns_answer_and_sources(client, monkeypatch):
+    from types import SimpleNamespace
+    from jagx import server
+
+    class FakeOrchestrator:
+        def run(self, prompt, **kwargs):
+            assert prompt == "Research renewable energy in Nigeria"
+            assert kwargs["use_web"] is True
+            source = SimpleNamespace(
+                title="Energy report", url="https://example.org/report",
+                snippet="Solar capacity is growing.", source="test search",
+            )
+            response = SimpleNamespace(
+                text="Solar is expanding [1].", provider="test-provider",
+                model="test-model",
+            )
+            return SimpleNamespace(
+                response=response, agent_id="research", sources=(source,),
+            )
+
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    monkeypatch.setenv("SERPER_API_KEY", "test-serper-key")
+    server._state["intelligence_orchestrator"] = FakeOrchestrator()
+    r = client.post(
+        "/v1/intelligence/chat",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={"prompt": "Research renewable energy in Nigeria", "use_web": True},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["message"]["content"] == "Solar is expanding [1]."
+    assert body["agent"] == "research"
+    assert body["sources"][0]["url"] == "https://example.org/report"
+    assert body["web_search_used"] is True
+
+
+def test_intelligence_api_web_search_requires_serper_key(client, monkeypatch):
+    from jagx import server
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    monkeypatch.delenv("SERPER_API_KEY", raising=False)
+    server._state.pop("intelligence_orchestrator", None)
+    r = client.post(
+        "/v1/intelligence/chat",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={"prompt": "Research current AI news", "use_web": True},
+    )
+    assert r.status_code == 503
+    assert "SERPER_API_KEY" in r.json()["detail"]
