@@ -104,7 +104,7 @@ async function checkApi(){
  }catch{$("status").textContent="Server unreachable";}
 }
 $("documentFile").addEventListener("change",async()=>{
- const file=$("documentFile").files[0];if(!file)return;
+ const file=$("documentFile").files[0];pdfBase64="";if(!file)return;
  const allowed=[".txt",".md",".csv",".json",".pdf"];
  const ext=file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
  const isPdf=ext===".pdf";
