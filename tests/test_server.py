@@ -136,7 +136,7 @@ def test_intelligence_api_web_search_requires_serper_key(client, monkeypatch):
 
 def test_vision_api_requires_authentication(client, monkeypatch):
     monkeypatch.setenv("JAGX_API_ACCESS_KEY", "secret")
-    r = client.post("/v1/intelligence/vision", json={"image_data_url": "data:image/png;base64,iVBORw0KGgo="})
+    r = client.post("/v1/intelligence/vision", json={"image_data_url": "data:image/png;base64,iVBORw0KGgpKYWdYLWltYWdlLWZpeHR1cmUtZGF0YQ=="})
     assert r.status_code == 401
 
 
@@ -168,7 +168,7 @@ def test_vision_api_returns_model_analysis(client, monkeypatch):
         "/v1/intelligence/vision",
         headers={"X-JagX-API-Key": "secret"},
         json={
-            "image_data_url": "data:image/png;base64,iVBORw0KGgo=",
+            "image_data_url": "data:image/png;base64,iVBORw0KGgpKYWdYLWltYWdlLWZpeHR1cmUtZGF0YQ==",
             "prompt": "What is shown?",
         },
     )
@@ -192,7 +192,7 @@ def test_ocr_api_returns_transcription(client, monkeypatch):
     r = client.post(
         "/v1/intelligence/ocr",
         headers={"X-JagX-API-Key": "secret"},
-        json={"image_data_url": "data:image/png;base64,iVBORw0KGgo="},
+        json={"image_data_url": "data:image/png;base64,iVBORw0KGgpKYWdYLWltYWdlLWZpeHR1cmUtZGF0YQ=="},
     )
     assert r.status_code == 200
     assert r.json()["text"] == "JAGX INTELLIGENCE"
