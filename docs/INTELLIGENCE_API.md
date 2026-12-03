@@ -80,3 +80,16 @@ Image data is limited to 5 MiB after base64 decoding; JPEG, PNG, or WebP MIME ty
 ## Browser demo
 
 The root page now provides a browser demo for hosted chat, optional web research, image understanding and OCR. A user must enter a JagX client access key issued by the deployment operator; the page keeps it in memory only and sends it only to the same-origin API endpoints. It never asks for or exposes the model-provider secret. Do not distribute the shared server access key as a public credential; before a public launch, replace this demonstration key gate with per-user authentication, short-lived sessions, quotas and rate limiting.
+
+
+## Per-user API keys
+
+For deployments serving more than one user, configure `JAGX_API_KEYS` as a JSON object mapping stable account IDs to individual random API keys. Each key must be at least 32 characters. Example (use generated secrets, never these sample values):
+
+```json
+{"account_001":"<at-least-32-character-random-secret>","account_002":"<another-independent-random-secret>"}
+```
+
+Set this JSON as a server-side environment secret. The server checks each supplied key with constant-time comparison and resolves the caller to its configured account ID. `GET /v1/intelligence/me` verifies the key and returns the associated account ID. When `JAGX_API_KEYS` is configured, it takes precedence over the legacy `JAGX_API_ACCESS_KEY` shared key. The legacy key remains only for single-operator migration/testing; do not distribute one shared key to public users.
+
+This is API-key identity, not a complete signup/password/session system. Add secure key issuance and revocation, persistent per-account quotas/rate limits, audit logging, and a recovery process before public launch. Keep keys out of URLs, logs, source code, and browser local storage.
