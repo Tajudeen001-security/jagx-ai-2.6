@@ -20,6 +20,21 @@ class ModelConfig:
     tie_weights: bool = True
     norm_eps: float = 1e-5
 
+    def num_params(self) -> int:
+        """Return the exact parameter count for JagXModel's current architecture."""
+        embedding = self.vocab_size * self.d_model
+        attention_per_layer = 4 * self.d_model * self.d_model
+        mlp_per_layer = 3 * self.d_model * self.d_ff
+        norms_per_layer = 2 * self.d_model
+        final_norm = self.d_model
+        output_head = 0 if self.tie_weights else self.vocab_size * self.d_model
+        return (
+            embedding
+            + self.n_layers * (attention_per_layer + mlp_per_layer + norms_per_layer)
+            + final_norm
+            + output_head
+        )
+
     @classmethod
     def from_dict(cls, values: dict[str, Any]) -> "ModelConfig":
         allowed = {field.name for field in fields(cls)}
