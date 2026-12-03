@@ -152,3 +152,50 @@ def test_pdf_document_enforces_upload_size_limit():
 
     with pytest.raises(ValueError, match="5 MiB"):
         load_pdf_document("large.pdf", b"%PDF-" + b"x" * PDFDocument.MAX_BYTES)
+
+
+def test_pdf_ocr_renders_pages_and_transcribes_with_vision_provider():
+    import fitz
+    from jagx.multimodal.pdf_ocr import ocr_pdf
+
+    pdf = fitz.open()
+    page = pdf.new_page(width=300, height=400)
+    page.insert_text((40, 80), "SCANNED JAGX TEST")
+    raw = pdf.tobytes()
+    pdf.close()
+
+    class FakeOCRProvider:
+        provider_id = "vision-test"
+
+        def analyze_image(self, data_url, **kwargs):
+            assert data_url.startswith("data:image/png;base64,")
+            assert "Transcribe all clearly visible text" in kwargs["prompt"]
+            return "SCANNED JAGX TEST"
+
+    result = ocr_pdf(raw, FakeOCRProvider(), model="vision-ocr")
+    assert result.page_count == 1
+    assert result.provider == "vision-test"
+    assert "[Page 1]" in result.text
+    assert "SCANNED JAGX TEST" in result.text
+
+
+def test_pdf_ocr_rejects_invalid_and_too_many_pages():
+    import fitz
+    from jagx.multimodal.pdf_ocr import ocr_pdf
+
+    class FakeOCRProvider:
+        provider_id = "vision-test"
+
+        def analyze_image(self, data_url, **kwargs):
+            return "text"
+
+    with pytest.raises(ValueError, match="PDF header"):
+        ocr_pdf(b"not pdf", FakeOCRProvider(), model="vision-ocr")
+
+    pdf = fitz.open()
+    for _ in range(6):
+        pdf.new_page()
+    raw = pdf.tobytes()
+    pdf.close()
+    with pytest.raises(ValueError, match="between 1 and 5 pages"):
+        ocr_pdf(raw, FakeOCRProvider(), model="vision-ocr")
