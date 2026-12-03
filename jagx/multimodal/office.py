@@ -71,12 +71,12 @@ def load_docx_document(filename: str, content: bytes) -> OfficeDocument:
         for table_index, table in enumerate(document.tables, start=1):
             parts.append(f"[Table {table_index}]")
             for row in table.rows:
-                cells = [cell.text.replace("\\n", " / ").strip() for cell in row.cells]
+                cells = [cell.text.replace("\n", " / ").strip() for cell in row.cells]
                 if any(cells):
                     parts.append(" | ".join(cells))
                 if sum(map(len, parts)) > OfficeDocument.MAX_CHARS:
                     raise ValueError("Office document extracted text exceeds the 16,000 character limit")
-        text = "\\n".join(parts).strip()
+        text = "\n".join(parts).strip()
         return OfficeDocument(filename, text[:OfficeDocument.MAX_CHARS], "docx", len(parts))
     except ValueError:
         raise
@@ -119,7 +119,7 @@ def load_xlsx_document(filename: str, content: bytes) -> OfficeDocument:
                     parts.append(" | ".join(values))
                 if sum(map(len, parts)) > OfficeDocument.MAX_CHARS:
                     raise ValueError("Office document extracted text exceeds the 16,000 character limit")
-        text = "\\n".join(parts).strip()
+        text = "\n".join(parts).strip()
         return OfficeDocument(filename, text[:OfficeDocument.MAX_CHARS], "xlsx", cell_count)
     except ValueError:
         raise
