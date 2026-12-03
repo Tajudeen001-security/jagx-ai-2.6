@@ -8,7 +8,7 @@ from jagx.providers import ProviderError
 
 
 def test_image_data_url_round_trip():
-    raw = b"\\x89PNG\\r\\n\\x1a\\nsmall-image-fixture"
+    raw = bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"small-image-fixture"
     encoded = base64.b64encode(raw).decode("ascii")
     image = ImageInput.from_data_url(f"data:image/png;base64,{encoded}")
     assert image.data == raw
