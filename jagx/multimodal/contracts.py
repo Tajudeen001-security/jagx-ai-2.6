@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import io
 from dataclasses import dataclass
 from pathlib import PurePath
 
@@ -80,3 +81,63 @@ def load_text_document(filename: str, content: bytes) -> TextDocument:
     except UnicodeDecodeError as exc:
         raise ValueError("document must use UTF-8 encoding") from exc
     return TextDocument(filename=filename, text=text)
+
+
+@dataclass(frozen=True)
+class PDFDocument:
+    """Text extracted from a bounded, text-based PDF document."""
+
+    filename: str
+    text: str
+    page_count: int
+
+    MAX_BYTES = 5 * 1024 * 1024
+    MAX_PAGES = 20
+    MAX_CHARS = 16_000
+
+    def __post_init__(self) -> None:
+        if PurePath(self.filename).suffix.lower() != ".pdf":
+            raise ValueError("PDF filename must end in .pdf")
+        if not self.text.strip():
+            raise ValueError("PDF contains no extractable text; scanned PDFs are not supported yet")
+        if len(self.text) > self.MAX_CHARS:
+            raise ValueError("PDF extracted text exceeds the 16,000 character limit")
+        if not 1 <= self.page_count <= self.MAX_PAGES:
+            raise ValueError("PDF must contain between 1 and 20 pages")
+
+
+def load_pdf_document(filename: str, content: bytes) -> PDFDocument:
+    """Extract text from a small PDF without writing it to disk or fetching URLs."""
+    if PurePath(filename).suffix.lower() != ".pdf":
+        raise ValueError("PDF filename must end in .pdf")
+    if not isinstance(content, bytes) or not content:
+        raise ValueError("PDF content must be non-empty bytes")
+    if len(content) > PDFDocument.MAX_BYTES:
+        raise ValueError("PDF exceeds the 5 MiB upload limit")
+    if not content.startswith(b"%PDF-"):
+        raise ValueError("file does not have a valid PDF header")
+
+    try:
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(content), strict=True)
+        if reader.is_encrypted:
+            raise ValueError("encrypted PDFs are not supported")
+        page_count = len(reader.pages)
+        if not 1 <= page_count <= PDFDocument.MAX_PAGES:
+            raise ValueError("PDF must contain between 1 and 20 pages")
+        extracted = []
+        total_chars = 0
+        for page in reader.pages:
+            page_text = page.extract_text() or ""
+            total_chars += len(page_text)
+            if total_chars > PDFDocument.MAX_CHARS:
+                raise ValueError("PDF extracted text exceeds the 16,000 character limit")
+            if page_text.strip():
+                extracted.append(page_text)
+        text = "\n\n".join(extracted).strip()
+        return PDFDocument(filename=filename, text=text, page_count=page_count)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("PDF could not be parsed safely") from exc
