@@ -329,6 +329,38 @@ def intelligence_pdf(
     }
 
 
+@app.post("/v1/intelligence/pdf/ocr")
+def intelligence_pdf_ocr(
+    req: PDFRequest,
+    x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
+) -> dict:
+    """Render and OCR a scanned PDF using the configured vision model."""
+    user_id = _authenticate_intelligence_key(x_jagx_api_key)
+    try:
+        from .multimodal import ocr_pdf
+        try:
+            raw_pdf = base64.b64decode(req.pdf_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("PDF payload must be valid base64") from exc
+        provider, model = _get_vision_runtime()
+        result = ocr_pdf(raw_pdf, provider, model=model, max_pages=5,
+                         max_tokens_per_page=req.max_tokens)
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, "PDF OCR could not be completed.") from exc
+    return {
+        "filename": req.filename,
+        "page_count": result.page_count,
+        "text": result.text,
+        "provider": result.provider,
+        "model": result.model,
+        "user_id": user_id,
+    }
+
+
 @app.post("/v1/intelligence/vision")
 def intelligence_vision(
     req: VisionRequest,
