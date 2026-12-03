@@ -8,7 +8,7 @@ from jagx.providers import ProviderError
 
 
 def test_image_data_url_round_trip():
-    raw = b"small-image-fixture"
+    raw = b"\\x89PNG\\r\\n\\x1a\\nsmall-image-fixture"
     encoded = base64.b64encode(raw).decode("ascii")
     image = ImageInput.from_data_url(f"data:image/png;base64,{encoded}")
     assert image.data == raw
@@ -30,7 +30,7 @@ def test_image_rejects_empty_or_oversized_bytes():
     with pytest.raises(ValueError):
         ImageInput("image/png", b"")
     with pytest.raises(ValueError):
-        ImageInput("image/png", b"x" * (ImageInput.MAX_BYTES + 1))
+        ImageInput("image/png", b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * (ImageInput.MAX_BYTES + 1))
 
 
 def test_text_document_utf8_and_extension_validation():
@@ -56,7 +56,7 @@ def test_vision_wrapper_validates_inputs_and_maps_result():
             assert kwargs["model"] == "vision-model"
             return "A red square."
 
-    image = ImageInput("image/png", b"pixels")
+    image = ImageInput("image/png", b"\\x89PNG\\r\\n\\x1a\\n" + b"pixels")
     result = analyze_image(FakeVisionProvider(), image, model="vision-model")
     assert result.text == "A red square."
     assert result.provider == "vision-test"
@@ -70,7 +70,7 @@ def test_vision_wrapper_rejects_empty_response():
             return " "
 
     with pytest.raises(ProviderError):
-        analyze_image(EmptyVisionProvider(), ImageInput("image/png", b"x"), model="vision-model")
+        analyze_image(EmptyVisionProvider(), ImageInput("image/png", b"\\x89PNG\\r\\n\\x1a\\n" + b"x"), model="vision-model")
 
 
 def test_image_text_extraction_uses_transcription_instruction():
@@ -85,7 +85,12 @@ def test_image_text_extraction_uses_transcription_instruction():
             return "WELCOME TO LAGOS"
 
     result = extract_image_text(
-        FakeVisionProvider(), ImageInput("image/jpeg", b"image-bytes"), model="ocr-model"
+        FakeVisionProvider(), ImageInput("image/jpeg", b"\\xff\\xd8\\xff" + b"image-bytes"), model="ocr-model"
     )
     assert result.text == "WELCOME TO LAGOS"
     assert result.provider == "ocr-test"
+
+
+def test_image_rejects_mismatched_mime_signature():
+    with pytest.raises(ValueError, match="do not match"):
+        ImageInput("image/png", b"not-really-a-png")
