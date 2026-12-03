@@ -196,3 +196,30 @@ def test_ocr_api_returns_transcription(client, monkeypatch):
     )
     assert r.status_code == 200
     assert r.json()["text"] == "JAGX INTELLIGENCE"
+
+
+def test_per_user_api_key_authentication_and_identity(client, monkeypatch):
+    import json
+    monkeypatch.setenv("JAGX_API_KEYS", json.dumps({
+        "user_alpha": "a" * 40,
+        "user_beta": "b" * 40,
+    }))
+    monkeypatch.delenv("JAGX_API_ACCESS_KEY", raising=False)
+    r = client.get("/v1/intelligence/me", headers={"X-JagX-API-Key": "b" * 40})
+    assert r.status_code == 200
+    assert r.json() == {"authenticated": True, "user_id": "user_beta"}
+    denied = client.get("/v1/intelligence/me", headers={"X-JagX-API-Key": "c" * 40})
+    assert denied.status_code == 401
+
+
+def test_per_user_api_keys_require_long_secrets(client, monkeypatch):
+    import json
+    monkeypatch.setenv("JAGX_API_KEYS", json.dumps({"user_alpha": "too-short"}))
+    r = client.get("/v1/intelligence/me", headers={"X-JagX-API-Key": "too-short"})
+    assert r.status_code == 401
+
+
+def test_malformed_per_user_key_configuration_fails_closed(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_KEYS", "not-json")
+    r = client.get("/v1/intelligence/me", headers={"X-JagX-API-Key": "anything"})
+    assert r.status_code == 503
