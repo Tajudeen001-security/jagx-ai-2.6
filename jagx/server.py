@@ -84,6 +84,13 @@ class IntelligenceRequest(BaseModel):
     web_limit: int = Field(5, ge=1, le=10)
 
 
+class VisionRequest(BaseModel):
+    image_data_url: str = Field(min_length=40, max_length=7_000_000)
+    prompt: str = Field("Describe the image accurately. Separate visible facts from uncertainty.", min_length=1, max_length=4000)
+    max_tokens: int = Field(512, ge=1, le=2048)
+    temperature: float = Field(0.2, ge=0.0, le=2.0)
+
+
 def _build_intelligence_runtime():
     """Build optional hosted-model runtime from server-side environment only."""
     from .agents import AgentRegistry, CodingAgent, EducationAgent, ResearchAgent
@@ -117,6 +124,20 @@ def _get_intelligence_runtime():
     if "intelligence_orchestrator" not in _state:
         _state["intelligence_orchestrator"] = _build_intelligence_runtime()
     return _state["intelligence_orchestrator"]
+
+def _get_vision_runtime():
+    """Return the configured vision-capable provider and model."""
+    if "vision_runtime" not in _state:
+        from .providers.openai_compatible import OpenAICompatibleProvider
+        base_url = os.environ.get("JAGX_PROVIDER_BASE_URL", "").strip()
+        api_key = os.environ.get("JAGX_PROVIDER_API_KEY", "").strip()
+        model = os.environ.get("JAGX_VISION_MODEL", os.environ.get("JAGX_PROVIDER_MODEL", "")).strip()
+        if not (base_url and api_key and model):
+            raise HTTPException(503, "Hosted vision provider is not configured.")
+        _state["vision_runtime"] = (OpenAICompatibleProvider(base_url=base_url, api_key=api_key), model)
+    return _state["vision_runtime"]
+
+
 
 
 @asynccontextmanager
@@ -168,6 +189,58 @@ def intelligence_chat(
         ],
         "web_search_used": bool(req.use_web),
     }
+
+
+
+@app.post("/v1/intelligence/vision")
+def intelligence_vision(
+    req: VisionRequest,
+    x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
+) -> dict:
+    """Analyze one caller-supplied image; never fetches remote image URLs."""
+    access_key = os.environ.get("JAGX_API_ACCESS_KEY", "").strip()
+    if not access_key:
+        raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
+    if not x_jagx_api_key or not hmac.compare_digest(x_jagx_api_key, access_key):
+        raise HTTPException(401, "Invalid API credentials.")
+    try:
+        from .multimodal import ImageInput, analyze_image
+        image = ImageInput.from_data_url(req.image_data_url)
+        provider, model = _get_vision_runtime()
+        result = analyze_image(provider, image, model=model, prompt=req.prompt,
+                               max_tokens=req.max_tokens, temperature=req.temperature)
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, "Image analysis could not be completed.") from exc
+    return {"text": result.text, "provider": result.provider, "model": result.model}
+
+
+@app.post("/v1/intelligence/ocr")
+def intelligence_ocr(
+    req: VisionRequest,
+    x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
+) -> dict:
+    """Transcribe visible text from one caller-supplied image."""
+    access_key = os.environ.get("JAGX_API_ACCESS_KEY", "").strip()
+    if not access_key:
+        raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
+    if not x_jagx_api_key or not hmac.compare_digest(x_jagx_api_key, access_key):
+        raise HTTPException(401, "Invalid API credentials.")
+    try:
+        from .multimodal import ImageInput, extract_image_text
+        image = ImageInput.from_data_url(req.image_data_url)
+        provider, model = _get_vision_runtime()
+        result = extract_image_text(provider, image, model=model, max_tokens=req.max_tokens)
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, "Image text extraction could not be completed.") from exc
+    return {"text": result.text, "provider": result.provider, "model": result.model}
 
 
 @app.get("/health")
