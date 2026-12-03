@@ -136,3 +136,16 @@ smoke eval on every push.
 ## License
 
 MIT — see [`LICENSE`](LICENSE). Copyright (c) 2026 JagX / JRILICENSE.
+
+
+## JagX Intelligence direction
+
+JagX AI 2.6 is the foundation repository for the broader **JagX Intelligence** initiative. The existing nano model and training stack remain the reproducible baseline while new capabilities are introduced incrementally through modular interfaces.
+
+Project documents:
+- [System architecture](docs/ARCHITECTURE.md)
+- [Engineering roadmap](docs/ROADMAP.md)
+- [Safety, data and governance](docs/SAFETY_AND_GOVERNANCE.md)
+- [Initial repository audit](docs/REPO_AUDIT.md)
+
+The current nano checkpoint is an experimental smoke-test model, not a frontier assistant. New model capability claims must be supported by versioned, reproducible evaluations. Existing training and inference functionality is preserved while the platform evolves.
