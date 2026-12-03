@@ -132,3 +132,67 @@ def test_intelligence_api_web_search_requires_serper_key(client, monkeypatch):
     )
     assert r.status_code == 503
     assert "SERPER_API_KEY" in r.json()["detail"]
+
+
+def test_vision_api_requires_authentication(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "secret")
+    r = client.post("/v1/intelligence/vision", json={"image_data_url": "data:image/png;base64,aGVsbG8="})
+    assert r.status_code == 401
+
+
+def test_vision_api_validates_image_data_url(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "secret")
+    r = client.post(
+        "/v1/intelligence/vision",
+        headers={"X-JagX-API-Key": "secret"},
+        json={"image_data_url": "https://example.com/image.png"},
+    )
+    assert r.status_code == 422
+
+
+def test_vision_api_returns_model_analysis(client, monkeypatch):
+    from jagx import server
+
+    class FakeVisionProvider:
+        provider_id = "fake-vision"
+
+        def analyze_image(self, data_url, **kwargs):
+            assert data_url.startswith("data:image/png;base64,")
+            assert kwargs["model"] == "vision-test"
+            assert kwargs["prompt"] == "What is shown?"
+            return "A red bicycle."
+
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "secret")
+    monkeypatch.setattr(server, "_get_vision_runtime", lambda: (FakeVisionProvider(), "vision-test"))
+    r = client.post(
+        "/v1/intelligence/vision",
+        headers={"X-JagX-API-Key": "secret"},
+        json={
+            "image_data_url": "data:image/png;base64,aGVsbG8=",
+            "prompt": "What is shown?",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["text"] == "A red bicycle."
+    assert r.json()["provider"] == "fake-vision"
+
+
+def test_ocr_api_returns_transcription(client, monkeypatch):
+    from jagx import server
+
+    class FakeVisionProvider:
+        provider_id = "fake-vision"
+
+        def analyze_image(self, data_url, **kwargs):
+            assert "Transcribe all clearly visible text" in kwargs["prompt"]
+            return "JAGX INTELLIGENCE"
+
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "secret")
+    monkeypatch.setattr(server, "_get_vision_runtime", lambda: (FakeVisionProvider(), "vision-test"))
+    r = client.post(
+        "/v1/intelligence/ocr",
+        headers={"X-JagX-API-Key": "secret"},
+        json={"image_data_url": "data:image/png;base64,aGVsbG8="},
+    )
+    assert r.status_code == 200
+    assert r.json()["text"] == "JAGX INTELLIGENCE"
