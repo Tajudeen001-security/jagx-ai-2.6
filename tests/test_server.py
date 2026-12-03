@@ -69,6 +69,7 @@ def test_index_page(client):
 def test_intelligence_api_requires_server_access_key(client, monkeypatch):
     from jagx import server
     monkeypatch.delenv("JAGX_API_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("JAGX_API_KEYS", raising=False)
     r = client.post("/v1/intelligence/chat", json={"prompt": "Explain AI"})
     assert r.status_code == 503
     assert "disabled" in r.json()["detail"].lower()
