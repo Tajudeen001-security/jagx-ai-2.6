@@ -86,8 +86,15 @@ $("imageFile").addEventListener("change",()=>{
 function headers(){const key=$("apiKey").value.trim();if(!key)throw new Error("Enter your JagX client access key first.");return {"Content-Type":"application/json","X-JagX-API-Key":key};}
 async function checkApi(){
  $("status").textContent="Checking…";
- try{const r=await fetch("/health");const j=await r.json();$("status").textContent=j.status==="ok"?"Local model online":"Local model unavailable";if(j.status!=="ok")$("status").title=j.error||"";}
- catch{$("status").textContent="Server unreachable";}
+ try{
+  const r=await fetch("/health");const j=await r.json();
+  if(j.status!=="ok"){$("status").textContent="Local model unavailable";$("status").title=j.error||"";return;}
+  const key=$("apiKey").value.trim();
+  if(!key){$("status").textContent="Local model online · sign in for hosted AI";return;}
+  const auth=await fetch("/v1/intelligence/me",{headers:{"X-JagX-API-Key":key}});
+  const identity=await auth.json();
+  $("status").textContent=auth.ok?"Authenticated · "+identity.user_id:"Local online · key not accepted";
+ }catch{$("status").textContent="Server unreachable";}
 }
 $("check").addEventListener("click",checkApi);
 $("run").addEventListener("click",async()=>{
