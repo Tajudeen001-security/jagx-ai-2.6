@@ -92,3 +92,54 @@ def test_adapter_requires_key_and_bounds_generation():
     )
     with pytest.raises(ValueError):
         provider.chat([ChatMessage("user", "Hi")], model="m", max_tokens=99999)
+
+
+def test_openai_compatible_adapter_maps_image_request():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+        seen["payload"] = json.loads(request.read())
+        return httpx.Response(200, json={
+            "model": "vision-test",
+            "choices": [{
+                "message": {"role": "assistant", "content": "A blue circle."},
+                "finish_reason": "stop",
+            }],
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        base_url="https://vision.example/v1",
+        api_key="vision-secret",
+        client=client,
+    )
+    result = provider.analyze_image(
+        "data:image/png;base64,cGl4ZWxz",
+        prompt="Describe this image.",
+        model="vision-test",
+        max_tokens=48,
+    )
+    assert result == "A blue circle."
+    parts = seen["payload"]["messages"][0]["content"]
+    assert parts[0] == {"type": "text", "text": "Describe this image."}
+    assert parts[1]["type"] == "image_url"
+    assert parts[1]["image_url"]["url"] == "data:image/png;base64,cGl4ZWxz"
+    assert seen["payload"]["max_tokens"] == 48
+    client.close()
+
+
+def test_openai_compatible_adapter_rejects_unsupported_image_url():
+    provider = OpenAICompatibleProvider(
+        base_url="https://vision.example/v1",
+        api_key="vision-secret",
+        client=httpx.Client(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"choices": []})
+        )),
+    )
+    with pytest.raises(ValueError):
+        provider.analyze_image(
+            "https://example.com/image.png",
+            prompt="Describe it",
+            model="vision-test",
+        )
