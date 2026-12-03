@@ -74,4 +74,4 @@ X-JagX-API-Key: <your-server-issued-client-key>
 }
 ```
 
-Image data is limited to 5 MiB after base64 decoding and JPEG, PNG, or WebP MIME types. The request string is bounded before decoding. Keep uploads private and obtain user consent before processing personal images. This API does not store uploaded images in a dataset or use them for training. A camera/mobile client must request operating-system permission and provide a visible capture/upload action; the server never activates a device camera.
+Image data is limited to 5 MiB after base64 decoding; JPEG, PNG, or WebP MIME types are accepted only when the binary signature matches the declared type. The request string is bounded before decoding. Keep uploads private and obtain user consent before processing personal images. This API does not store uploaded images in a dataset or use them for training. A camera/mobile client must request operating-system permission and provide a visible capture/upload action; the server never activates a device camera.
