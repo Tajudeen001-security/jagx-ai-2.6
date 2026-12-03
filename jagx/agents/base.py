@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from jagx.providers import ChatMessage, ModelResponse, ProviderRegistry
 
+
 @dataclass(frozen=True)
 class AgentRequest:
     prompt: str
@@ -19,10 +20,13 @@ class AgentRequest:
         if not 0 <= self.temperature <= 2:
             raise ValueError("temperature must be between 0 and 2")
 
+
 @dataclass(frozen=True)
 class AgentResult:
     agent_id: str
     response: ModelResponse
+    sources: tuple[object, ...] = ()
+
 
 class SpecialistAgent:
     agent_id = "base"
@@ -38,7 +42,8 @@ class SpecialistAgent:
             raise TypeError("request must be an AgentRequest")
         provider = self.providers.get(self.provider_id)
         response = provider.chat(
-            [ChatMessage(role="system", content=self.instruction), ChatMessage(role="user", content=request.prompt)],
+            [ChatMessage(role="system", content=self.instruction),
+             ChatMessage(role="user", content=request.prompt)],
             model=self.model, max_tokens=request.max_tokens, temperature=request.temperature,
         )
         return AgentResult(agent_id=self.agent_id, response=response)
