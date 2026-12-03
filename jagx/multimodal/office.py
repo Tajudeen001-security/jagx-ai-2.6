@@ -68,6 +68,8 @@ def load_docx_document(filename: str, content: bytes) -> OfficeDocument:
             value = paragraph.text.strip()
             if value:
                 parts.append(value)
+                if sum(map(len, parts)) > OfficeDocument.MAX_CHARS:
+                    raise ValueError("Office document extracted text exceeds the 16,000 character limit")
         for table_index, table in enumerate(document.tables, start=1):
             parts.append(f"[Table {table_index}]")
             for row in table.rows:
