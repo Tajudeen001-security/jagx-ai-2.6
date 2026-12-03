@@ -142,6 +142,8 @@ def intelligence_chat(
         raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
     if not x_jagx_api_key or not hmac.compare_digest(x_jagx_api_key, access_key):
         raise HTTPException(401, "Invalid API credentials.")
+    if req.use_web and not os.environ.get("SERPER_API_KEY", "").strip():
+        raise HTTPException(503, "Web research is unavailable until SERPER_API_KEY is configured.")
     try:
         orchestrator = _get_intelligence_runtime()
         result = orchestrator.run(
