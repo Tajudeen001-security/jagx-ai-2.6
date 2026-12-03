@@ -62,7 +62,7 @@ def test_chat(client):
 def test_index_page(client):
     r = client.get("/")
     assert r.status_code == 200
-    assert "JagX AI 2.6" in r.text
+    assert "JagX Intelligence" in r.text
 
 
 
