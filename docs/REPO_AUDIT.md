@@ -1,57 +1,42 @@
 # Repository audit — JagX AI 2.6
 
 **Audit date:** 2026-12-03  
-**Audited ref:** `main` at `be4aae6aa522aabe05e1b22c6e728714b24227f4`  
-**Audit type:** read-only source and documentation review
+**Audited repository:** `Tajudeen001-security/jagx-ai-2.6`  
+**Baseline:** `main` at `be4aae6aa522aabe05e1b22c6e728714b24227f4`
 
-## Repository status
+## Findings
 
-The repository is public, active (not archived), and the connected GitHub account has push/admin permissions. The default branch is `main`. The repository contains a compact Python training/inference stack, tests, CI configuration and documentation.
+The repository contains a compact Python training and inference project: tokenizer, data preparation, decoder-only transformer, training loop, FastAPI server, static demo, benchmark CLI, evaluation dataset, tests and GitHub Actions workflow.
 
-## What exists
+### Baseline defects confirmed by GitHub Actions
 
-- `jagx/tokenizer.py`: byte-level BPE tokenizer.
-- `jagx/data.py`, `jagx/prepare.py`: synthetic/file/Hugging Face data preparation and token shards.
-- `jagx/model.py`: decoder-only transformer using RMSNorm, RoPE, causal SDPA and SwiGLU.
-- `jagx/train.py`: training and checkpoint loop.
-- `jagx/finetune.py`: LoRA fine-tuning path for an open-weight model.
-- `jagx/evaluate.py`, `jagx/benchmark.py`: evaluation adapters and benchmark CLI.
-- `jagx/server.py`: FastAPI health, model listing, completion and chat endpoints.
-- `jagx/static/index.html`: basic demo UI.
-- `tests/`: tokenizer, model, data/evaluation and server tests.
-- `.github/workflows/ci.yml`: test, smoke-train and smoke-evaluation workflow.
+The first pull-request CI run failed during test collection, before any tests ran:
+- `jagx/config.py` was only 300 bytes and began in the middle of an indented class body, causing `IndentationError`.
+- `jagx/evaluate.py` was absent even though tests, the inference server and benchmark CLI imported it.
 
-## Verified from repository documentation (not independently rerun in this audit)
+These defects were present on the original `main` baseline; they were not introduced by the architecture documentation or provider adapter.
 
-- The bundled `jagx-nano-2.6m` model has 3,147,456 parameters.
-- The model was trained from scratch on approximately 75,470 tokens of synthetic data.
-- The context length is 256 tokens.
-- The repository documents 24 tests and local smoke-pipeline success.
-- The LoRA path, GPU training, public deployment and remote-provider benchmarks are explicitly documented as not yet verified or not yet run.
+### Repairs made on the development branch
 
-## Important gaps before broader deployment
+- Restored `ModelConfig` and `TrainConfig` dataclasses, serialization, defaults and `ModelConfig.from_dict`.
+- Restored evaluation normalization/scoring helpers, local JagX adapter, optional Hugging Face adapter, OpenAI-compatible benchmark adapter and benchmark runner.
+- Added the provider contract, explicit registry and OpenAI-compatible provider adapter with bounded request settings and server-side credentials.
+- Added mocked provider tests and provider-gateway documentation.
 
-1. No production model gateway/provider registry.
-2. No task orchestrator or specialist-agent runtime.
-3. No durable, access-controlled user memory.
-4. No tool permission/approval framework.
-5. Real-corpus filtering, deduplication, PII controls and licence validation are not implemented.
-6. No broad multilingual, vision, audio or video stack.
-7. The evaluation set is a small smoke-test suite, not a frontier benchmark.
-8. The API is a local inference demo and lacks a production authentication, rate-limit and abuse-control layer.
-9. Streaming, batching, KV cache and quantized inference are not implemented.
-10. The CI workflow definition has not been independently verified as passing on GitHub Actions.
+### Existing components to preserve
 
-## Preservation decisions
+- `jagx/model.py`, `jagx/tokenizer.py`, `jagx/data.py`, `jagx/prepare.py`, `jagx/train.py`.
+- Existing FastAPI endpoints and static demo.
+- Versioned evaluation dataset, configs and existing tests.
 
-Keep the current tokenizer, nano model, training loop, data pipeline, benchmark harness, API and tests as a reproducible baseline. Do not delete or rewrite them merely because they are small.
+### Known limitations
 
-Add new capabilities behind separate interfaces and tests. Any future removal must identify the obsolete path, prove that no supported workflow depends on it, and retain a rollback path.
+- The bundled nano checkpoint is an experimental smoke-test model trained on synthetic data; it is not a competitive general-purpose assistant.
+- No production authentication, tenant-aware memory or user-facing model gateway endpoint is implemented yet.
+- The current provider adapter is an internal integration component; external calls must not be exposed until authentication, authorization, data-disclosure controls, rate limits and audit events are added.
+- Multimodal models, robust agent orchestration, curated African datasets and physical robotics integration remain future work.
+- The provider tests use a mocked HTTP transport; a live provider call is intentionally not required.
 
-## First implementation sequence
+## Preservation policy
 
-1. Re-run CI and record a baseline.
-2. Add a provider contract and model gateway with a local adapter first.
-3. Add an optional remote OpenAI-compatible adapter with server-side secrets and strict timeouts/limits.
-4. Add bounded orchestration and policy enforcement before tool execution.
-5. Expand evaluation before claiming improved capability.
+No existing model weights, datasets, user records or source modules were deleted in this work. The broken configuration and missing evaluation module were repaired on the development branch. Changes are staged for CI and review before integration into `main`.
