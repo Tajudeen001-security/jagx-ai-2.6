@@ -223,3 +223,54 @@ def test_malformed_per_user_key_configuration_fails_closed(client, monkeypatch):
     monkeypatch.setenv("JAGX_API_KEYS", "not-json")
     r = client.get("/v1/intelligence/me", headers={"X-JagX-API-Key": "anything"})
     assert r.status_code == 503
+
+
+def test_document_api_summarizes_utf8_text_document(client, monkeypatch):
+    from types import SimpleNamespace
+    from jagx import server
+
+    class FakeOrchestrator:
+        def run(self, prompt, **kwargs):
+            assert "Document filename: notes.md" in prompt
+            assert "DOCUMENT CONTENT START" in prompt
+            assert "JagX Intelligence project notes" in prompt
+            assert kwargs["max_tokens"] == 128
+            return SimpleNamespace(response=SimpleNamespace(
+                text="The document describes the JagX project.",
+                provider="test-provider", model="test-model",
+            ))
+
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    server._state["intelligence_orchestrator"] = FakeOrchestrator()
+    r = client.post(
+        "/v1/intelligence/document",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={
+            "filename": "notes.md",
+            "content": "# JagX Intelligence project notes",
+            "instruction": "Summarize this file.",
+            "max_tokens": 128,
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["filename"] == "notes.md"
+    assert r.json()["text"] == "The document describes the JagX project."
+
+
+def test_document_api_rejects_unsupported_file_types(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    r = client.post(
+        "/v1/intelligence/document",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={"filename": "private.pdf", "content": "not a PDF parser"},
+    )
+    assert r.status_code == 422
+
+
+def test_document_api_requires_authentication(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    r = client.post(
+        "/v1/intelligence/document",
+        json={"filename": "notes.txt", "content": "hello"},
+    )
+    assert r.status_code == 401
