@@ -30,7 +30,7 @@ def test_image_rejects_empty_or_oversized_bytes():
     with pytest.raises(ValueError):
         ImageInput("image/png", b"")
     with pytest.raises(ValueError):
-        ImageInput("image/png", b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * (ImageInput.MAX_BYTES + 1))
+        ImageInput("image/png", bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"x" * (ImageInput.MAX_BYTES + 1))
 
 
 def test_text_document_utf8_and_extension_validation():
@@ -56,7 +56,7 @@ def test_vision_wrapper_validates_inputs_and_maps_result():
             assert kwargs["model"] == "vision-model"
             return "A red square."
 
-    image = ImageInput("image/png", b"\\x89PNG\\r\\n\\x1a\\n" + b"pixels")
+    image = ImageInput("image/png", bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"pixels")
     result = analyze_image(FakeVisionProvider(), image, model="vision-model")
     assert result.text == "A red square."
     assert result.provider == "vision-test"
@@ -70,7 +70,7 @@ def test_vision_wrapper_rejects_empty_response():
             return " "
 
     with pytest.raises(ProviderError):
-        analyze_image(EmptyVisionProvider(), ImageInput("image/png", b"\\x89PNG\\r\\n\\x1a\\n" + b"x"), model="vision-model")
+        analyze_image(EmptyVisionProvider(), ImageInput("image/png", bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"x"), model="vision-model")
 
 
 def test_image_text_extraction_uses_transcription_instruction():
@@ -85,7 +85,7 @@ def test_image_text_extraction_uses_transcription_instruction():
             return "WELCOME TO LAGOS"
 
     result = extract_image_text(
-        FakeVisionProvider(), ImageInput("image/jpeg", b"\\xff\\xd8\\xff" + b"image-bytes"), model="ocr-model"
+        FakeVisionProvider(), ImageInput("image/jpeg", bytes([255, 216, 255]) + b"image-bytes"), model="ocr-model"
     )
     assert result.text == "WELCOME TO LAGOS"
     assert result.provider == "ocr-test"
