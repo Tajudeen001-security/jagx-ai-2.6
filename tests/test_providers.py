@@ -1,0 +1,94 @@
+import httpx
+import pytest
+
+from jagx.providers import ChatMessage, ProviderError, ProviderRegistry
+from jagx.providers.openai_compatible import OpenAICompatibleProvider
+
+
+def test_chat_message_validates_role_and_content():
+    assert ChatMessage("user", "Hello").content == "Hello"
+    with pytest.raises(ValueError):
+        ChatMessage("tool", "not allowed")
+    with pytest.raises(ValueError):
+        ChatMessage("user", "  ")
+
+
+def test_registry_registers_and_resolves_explicitly():
+    provider = OpenAICompatibleProvider(
+        base_url="http://localhost:9000/v1",
+        api_key="test-key",
+    )
+    registry = ProviderRegistry()
+    registry.register(provider)
+    assert registry.get("openai-compatible") is provider
+    assert registry.list_ids() == ["openai-compatible"]
+    with pytest.raises(ValueError):
+        registry.register(provider)
+    with pytest.raises(ProviderError):
+        registry.get("missing")
+
+
+def test_openai_compatible_adapter_maps_request_and_response():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["authorization"] = request.headers["Authorization"]
+        seen["payload"] = request.read().decode()
+        return httpx.Response(200, json={
+            "model": "test-model",
+            "choices": [{
+                "message": {"role": "assistant", "content": "Hello from JagX gateway"},
+                "finish_reason": "stop",
+            }],
+            "usage": {"prompt_tokens": 4, "completion_tokens": 5},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        base_url="https://provider.example/v1",
+        api_key="secret-test-token",
+        client=client,
+    )
+    result = provider.chat(
+        [ChatMessage("user", "Hello")],
+        model="test-model",
+        max_tokens=32,
+        temperature=0.1,
+    )
+
+    assert result.text == "Hello from JagX gateway"
+    assert result.prompt_tokens == 4
+    assert result.completion_tokens == 5
+    assert seen["url"] == "https://provider.example/v1/chat/completions"
+    assert seen["authorization"] == "Bearer secret-test-token"
+    assert '"max_tokens":32' in seen["payload"]
+    client.close()
+
+
+def test_adapter_rejects_insecure_remote_endpoint():
+    with pytest.raises(ValueError):
+        OpenAICompatibleProvider(
+            base_url="http://provider.example/v1",
+            api_key="test-key",
+        )
+
+
+def test_adapter_requires_key_and_bounds_generation():
+    with pytest.raises(ValueError):
+        OpenAICompatibleProvider(
+            base_url="https://provider.example/v1",
+            api_key="",
+        )
+
+    provider = OpenAICompatibleProvider(
+        base_url="https://provider.example/v1",
+        api_key="test-key",
+        client=httpx.Client(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={
+                "choices": [{"message": {"content": "ok"}}]
+            })
+        )),
+    )
+    with pytest.raises(ValueError):
+        provider.chat([ChatMessage("user", "Hi")], model="m", max_tokens=99999)
