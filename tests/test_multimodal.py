@@ -94,3 +94,61 @@ def test_image_text_extraction_uses_transcription_instruction():
 def test_image_rejects_mismatched_mime_signature():
     with pytest.raises(ValueError, match="do not match"):
         ImageInput("image/png", b"not-really-a-png")
+
+
+def _make_text_pdf(text="JagX Intelligence PDF test"):
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("ascii")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    data = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for number, obj in enumerate(objects, start=1):
+        offsets.append(len(data))
+        data.extend(f"{number} 0 obj\n".encode("ascii") + obj + b"\nendobj\n")
+    xref_offset = len(data)
+    data.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+    data.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        data.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    data.extend(
+        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(data)
+
+
+def test_pdf_document_extracts_text_with_page_metadata():
+    from jagx.multimodal import load_pdf_document
+
+    doc = load_pdf_document("brief.pdf", _make_text_pdf())
+    assert doc.filename == "brief.pdf"
+    assert doc.page_count == 1
+    assert "JagX Intelligence PDF test" in doc.text
+
+
+def test_pdf_document_rejects_bad_header_and_wrong_extension():
+    from jagx.multimodal import load_pdf_document
+
+    with pytest.raises(ValueError, match="PDF header"):
+        load_pdf_document("brief.pdf", b"not a PDF")
+    with pytest.raises(ValueError, match="end in .pdf"):
+        load_pdf_document("brief.txt", _make_text_pdf())
+
+
+def test_pdf_document_rejects_scanned_or_empty_text_pdf():
+    from jagx.multimodal import load_pdf_document
+
+    blank = _make_text_pdf("")
+    with pytest.raises(ValueError, match="no extractable text"):
+        load_pdf_document("scan.pdf", blank)
+
+
+def test_pdf_document_enforces_upload_size_limit():
+    from jagx.multimodal import PDFDocument, load_pdf_document
+
+    with pytest.raises(ValueError, match="5 MiB"):
+        load_pdf_document("large.pdf", b"%PDF-" + b"x" * PDFDocument.MAX_BYTES)
