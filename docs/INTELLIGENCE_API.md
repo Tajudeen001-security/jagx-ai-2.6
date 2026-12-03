@@ -48,3 +48,30 @@ The response includes the assistant message, provider/model identifiers, selecte
 - The endpoint does not expose arbitrary provider URLs or credentials to callers.
 - The existing local nano model remains experimental and is not silently substituted for a missing hosted provider.
 - Camera capture/upload is not exposed by this endpoint yet; browser/mobile permission and authenticated upload design remain a separate task.
+
+
+## Image understanding and OCR
+
+Two protected endpoints accept a base64 data URL. They do not accept remote URLs or fetch images from third-party hosts.
+
+- `POST /v1/intelligence/vision`: analyze an image using the configured vision-capable provider.
+- `POST /v1/intelligence/ocr`: transcribe visible text from an image.
+
+Optional `JAGX_VISION_MODEL` selects a vision model; when absent, the configured `JAGX_PROVIDER_MODEL` is used. The selected model must actually support image input.
+
+Example:
+
+```http
+POST /v1/intelligence/vision
+Content-Type: application/json
+X-JagX-API-Key: <your-server-issued-client-key>
+
+{
+  "image_data_url": "data:image/jpeg;base64,<base64-image-bytes>",
+  "prompt": "Read the sign and describe the scene.",
+  "max_tokens": 512,
+  "temperature": 0.2
+}
+```
+
+Image data is limited to 5 MiB after base64 decoding and JPEG, PNG, or WebP MIME types. The request string is bounded before decoding. Keep uploads private and obtain user consent before processing personal images. This API does not store uploaded images in a dataset or use them for training. A camera/mobile client must request operating-system permission and provide a visible capture/upload action; the server never activates a device camera.
