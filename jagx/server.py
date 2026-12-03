@@ -15,6 +15,7 @@ or: make serve
 from __future__ import annotations
 
 import os
+import hmac
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -23,9 +24,9 @@ from .runtime import configure_threads
 configure_threads()
 
 import torch  # noqa: E402
-from fastapi import FastAPI, HTTPException  # noqa: E402
+from fastapi import FastAPI, Header, HTTPException  # noqa: E402
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from .config import ModelConfig
 from .model import JagXModel
@@ -74,6 +75,50 @@ class ChatRequest(BaseModel):
     temperature: float = Field(0.0, ge=0.0, le=2.0)
 
 
+class IntelligenceRequest(BaseModel):
+    model_config = ConfigDict(str_max_length=20_000)
+    prompt: str = Field(min_length=1, max_length=20_000)
+    max_tokens: int = Field(512, ge=1, le=1024)
+    temperature: float = Field(0.2, ge=0.0, le=2.0)
+    use_web: bool = False
+    web_limit: int = Field(5, ge=1, le=10)
+
+
+def _build_intelligence_runtime():
+    """Build optional hosted-model runtime from server-side environment only."""
+    from .agents import AgentRegistry, CodingAgent, EducationAgent, ResearchAgent
+    from .orchestration import JagXOrchestrator
+    from .providers import ProviderRegistry
+    from .providers.openai_compatible import OpenAICompatibleProvider
+    from .web import SerperSearchProvider, WebResearchService
+
+    base_url = os.environ.get("JAGX_PROVIDER_BASE_URL", "").strip()
+    api_key = os.environ.get("JAGX_PROVIDER_API_KEY", "").strip()
+    model = os.environ.get("JAGX_PROVIDER_MODEL", "").strip()
+    if not (base_url and api_key and model):
+        raise HTTPException(503, "Hosted intelligence provider is not configured.")
+    providers = ProviderRegistry()
+    provider = OpenAICompatibleProvider(base_url=base_url, api_key=api_key)
+    providers.register(provider)
+    web_service = None
+    serper_key = os.environ.get("SERPER_API_KEY", "").strip()
+    if serper_key:
+        web_service = WebResearchService(SerperSearchProvider(serper_key))
+    agents = AgentRegistry()
+    agents.register(ResearchAgent(providers, provider_id=provider.provider_id,
+                                  model=model, web_research=web_service))
+    agents.register(CodingAgent(providers, provider_id=provider.provider_id, model=model))
+    agents.register(EducationAgent(providers, provider_id=provider.provider_id, model=model))
+    return JagXOrchestrator(providers, default_provider=provider.provider_id,
+                            default_model=model, agent_registry=agents)
+
+
+def _get_intelligence_runtime():
+    if "intelligence_orchestrator" not in _state:
+        _state["intelligence_orchestrator"] = _build_intelligence_runtime()
+    return _state["intelligence_orchestrator"]
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     try:
@@ -84,6 +129,43 @@ async def lifespan(_app: FastAPI):
 
 
 app.router.lifespan_context = lifespan
+
+
+@app.post("/v1/intelligence/chat")
+def intelligence_chat(
+    req: IntelligenceRequest,
+    x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
+) -> dict:
+    """Hosted-model chat; disabled unless server auth and provider config exist."""
+    access_key = os.environ.get("JAGX_API_ACCESS_KEY", "").strip()
+    if not access_key:
+        raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
+    if not x_jagx_api_key or not hmac.compare_digest(x_jagx_api_key, access_key):
+        raise HTTPException(401, "Invalid API credentials.")
+    try:
+        orchestrator = _get_intelligence_runtime()
+        result = orchestrator.run(
+            req.prompt, max_tokens=req.max_tokens, temperature=req.temperature,
+            use_web=req.use_web, web_limit=req.web_limit,
+        )
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        # Do not expose provider credentials, URLs, or raw upstream errors.
+        raise HTTPException(502, "Intelligence request could not be completed.") from exc
+    return {
+        "message": {"role": "assistant", "content": result.response.text},
+        "provider": result.response.provider,
+        "model": result.response.model,
+        "agent": result.agent_id,
+        "sources": [
+            {"title": item.title, "url": item.url, "snippet": item.snippet, "source": item.source}
+            for item in result.sources
+        ],
+        "web_search_used": bool(req.use_web),
+    }
 
 
 @app.get("/health")
