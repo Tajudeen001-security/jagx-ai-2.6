@@ -57,7 +57,7 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
   <div class="field" id="visionPromptField"><label for="visionPrompt">What should JagX inspect?</label><textarea id="visionPrompt" maxlength="4000">Describe the visible objects and text. Separate observations from uncertainty.</textarea></div>
  </section>
  <section id="documentPanel" class="hidden">
-  <div class="field"><label for="documentFile">Choose a document</label><input id="documentFile" type="file" accept=".txt,.md,.csv,.json,.pdf,text/plain,text/markdown,text/csv,application/json,application/pdf"><div class="hint">TXT, Markdown, CSV or JSON up to 16,000 characters; PDF up to 5 MiB. Text extraction supports 20 pages; scanned-PDF OCR supports 5 pages and requires a vision model.</div></div>
+  <div class="field"><label for="documentFile">Choose a document</label><input id="documentFile" type="file" accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx,text/plain,text/markdown,text/csv,application/json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><div class="hint">TXT, Markdown, CSV or JSON up to 16,000 characters; PDF, DOCX or XLSX up to 5 MiB. PDF text extraction supports 20 pages; scanned-PDF OCR supports 5 pages and requires a vision model. Office extraction is limited to 16,000 characters, 20 sheets and 20,000 cells.</div></div>
   <div class="field"><label><input id="pdfOcrMode" type="checkbox"> Use scanned-PDF OCR (vision model, up to 5 pages)</label></div>
   <div class="field"><label for="documentInstruction">What should JagX do with it?</label><textarea id="documentInstruction" maxlength="2000">Summarize this document, identify its key points, and note any uncertainty.</textarea></div>
   <div class="field"><label for="documentContent">Document text</label><textarea id="documentContent" maxlength="16000" placeholder="Choose a supported file or paste text here..."></textarea></div>
@@ -69,7 +69,7 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let mode="chat", imageDataUrl="", documentFilename="notes.txt", pdfBase64="";
+let mode="chat", imageDataUrl="", documentFilename="notes.txt", pdfBase64="", officeBase64="";
 function setMode(next){
  mode=next;
  document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.mode===mode)));
@@ -105,15 +105,15 @@ async function checkApi(){
  }catch{$("status").textContent="Server unreachable";}
 }
 $("documentFile").addEventListener("change",async()=>{
- const file=$("documentFile").files[0];pdfBase64="";if(!file)return;
- const allowed=[".txt",".md",".csv",".json",".pdf"];
+ const file=$("documentFile").files[0];pdfBase64="";officeBase64="";if(!file)return;
+ const allowed=[".txt",".md",".csv",".json",".pdf",".docx",".xlsx"];
  const ext=file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
  const isPdf=ext===".pdf";
- if(!allowed.includes(ext)||file.size>(isPdf?5*1024*1024:1024*1024)){$("answer").textContent="Choose TXT, MD, CSV or JSON (1 MiB max), or PDF (5 MiB max).";return;}
+ if(!allowed.includes(ext)||file.size>((isPdf||ext===".docx"||ext===".xlsx")?5*1024*1024:1024*1024)){$("answer").textContent="Choose TXT, MD, CSV or JSON (1 MiB max), or PDF, DOCX or XLSX (5 MiB max).";return;}
  try{
   if(isPdf){
    const reader=new FileReader();
-   reader.onload=()=>{pdfBase64=String(reader.result).split(",")[1]||"";documentFilename=file.name;$("documentContent").value="";$("answer").textContent="PDF selected. Choose scanned-PDF OCR if the pages are images or contain no selectable text.";};
+   reader.onload=()=>{const encoded=String(reader.result).split(",")[1]||"";documentFilename=file.name;$("documentContent").value="";if(isPdf){pdfBase64=encoded;$("answer").textContent="PDF selected. Choose scanned-PDF OCR if the pages are images or contain no selectable text.";}else{officeBase64=encoded;$("answer").textContent=ext.toUpperCase()+" selected. JagX will extract document text and spreadsheet values/formulas without executing macros or formulas.";}};
    reader.onerror=()=>{$("answer").textContent="The PDF could not be read from this device.";};
    reader.readAsDataURL(file);
    return;
