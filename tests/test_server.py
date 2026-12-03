@@ -322,3 +322,41 @@ def test_pdf_api_rejects_invalid_base64(client, monkeypatch):
         json={"filename": "brief.pdf", "pdf_base64": "%%%not-base64%%%"},
     )
     assert r.status_code == 422
+
+
+def test_pdf_ocr_api_requires_authentication(client):
+    r = client.post(
+        "/v1/intelligence/pdf/ocr",
+        json={"filename": "scan.pdf", "pdf_base64": "JVBERi0xLjQ="},
+    )
+    assert r.status_code == 401
+
+
+def test_pdf_ocr_api_returns_transcribed_pages(client, monkeypatch):
+    import base64
+    from types import SimpleNamespace
+    from jagx import server, multimodal
+
+    class FakeVisionProvider:
+        provider_id = "vision-test"
+
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    monkeypatch.setattr(server, "_get_vision_runtime", lambda: (FakeVisionProvider(), "vision-model"))
+    monkeypatch.setattr(
+        multimodal, "ocr_pdf",
+        lambda content, provider, **kwargs: SimpleNamespace(
+            page_count=2, text="[Page 1] First page\\n\\n[Page 2] Second page",
+            provider="vision-test", model="vision-model",
+        ),
+    )
+    r = client.post(
+        "/v1/intelligence/pdf/ocr",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={
+            "filename": "scan.pdf",
+            "pdf_base64": base64.b64encode(b"%PDF-test").decode("ascii"),
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["page_count"] == 2
+    assert "Second page" in r.json()["text"]
