@@ -1,4 +1,4 @@
-"""OpenAI-compatible chat-completions adapter using configured endpoints only."""
+"""OpenAI-compatible text and image adapter using configured endpoints only."""
 
 from __future__ import annotations
 
@@ -45,6 +45,35 @@ class OpenAICompatibleProvider:
         self._timeout = timeout_seconds
         self._client = client
 
+    def _post_chat(self, payload: dict) -> dict:
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        try:
+            if self._client is not None:
+                response = self._client.post(
+                    self._url, json=payload, headers=headers, timeout=self._timeout
+                )
+            else:
+                with httpx.Client(timeout=self._timeout) as client:
+                    response = client.post(self._url, json=payload, headers=headers)
+            response.raise_for_status()
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError("provider returned an invalid response")
+            return data
+        except (httpx.HTTPError, TypeError, ValueError) as exc:
+            raise ProviderError(f"model provider request failed: {type(exc).__name__}") from exc
+
+    @staticmethod
+    def _response_text(data: dict) -> tuple[str, dict, dict]:
+        try:
+            choice = data["choices"][0]
+            text = choice["message"]["content"]
+            if not isinstance(text, str):
+                raise ValueError("provider returned non-text message content")
+            return text, choice, data.get("usage") or {}
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderError("model provider returned an invalid response") from exc
+
     def chat(
         self,
         messages: Sequence[ChatMessage],
@@ -68,30 +97,54 @@ class OpenAICompatibleProvider:
             "max_tokens": max_tokens,
             "temperature": temperature,
         }
-        headers = {"Authorization": f"Bearer {self._api_key}"}
-        try:
-            if self._client is not None:
-                response = self._client.post(
-                    self._url, json=payload, headers=headers, timeout=self._timeout
-                )
-            else:
-                with httpx.Client(timeout=self._timeout) as client:
-                    response = client.post(self._url, json=payload, headers=headers)
-            response.raise_for_status()
-            data = response.json()
-            choice = data["choices"][0]
-            text = choice["message"]["content"]
-            if not isinstance(text, str):
-                raise ValueError("provider returned non-text message content")
-            usage = data.get("usage") or {}
-            return ModelResponse(
-                provider=self.provider_id,
-                model=str(data.get("model") or model),
-                text=text,
-                prompt_tokens=usage.get("prompt_tokens"),
-                completion_tokens=usage.get("completion_tokens"),
-                finish_reason=choice.get("finish_reason"),
-            )
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-            # Do not echo request headers, endpoint credentials, or raw response bodies.
-            raise ProviderError(f"model provider request failed: {type(exc).__name__}") from exc
+        data = self._post_chat(payload)
+        text, choice, usage = self._response_text(data)
+        return ModelResponse(
+            provider=self.provider_id,
+            model=str(data.get("model") or model),
+            text=text,
+            prompt_tokens=usage.get("prompt_tokens"),
+            completion_tokens=usage.get("completion_tokens"),
+            finish_reason=choice.get("finish_reason"),
+        )
+
+    def analyze_image(
+        self,
+        data_url: str,
+        *,
+        prompt: str,
+        model: str,
+        max_tokens: int = 512,
+        temperature: float = 0.2,
+    ) -> str:
+        """Submit a validated image data URL to a configured vision-capable model."""
+        if not isinstance(data_url, str) or not data_url.startswith(
+            ("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")
+        ):
+            raise ValueError("image must be a supported base64 data URL")
+        if len(data_url) > (5 * 1024 * 1024 * 4 // 3 + 256):
+            raise ValueError("image exceeds the 5 MiB limit")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
+            raise ValueError("prompt must contain 1 to 4000 characters")
+        if not model or not model.strip():
+            raise ValueError("model is required")
+        if not 1 <= max_tokens <= 2048:
+            raise ValueError("max_tokens must be between 1 and 2048")
+        if not 0 <= temperature <= 2:
+            raise ValueError("temperature must be between 0 and 2")
+
+        payload = {
+            "model": model,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ],
+            }],
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        }
+        data = self._post_chat(payload)
+        text, _, _ = self._response_text(data)
+        return text
