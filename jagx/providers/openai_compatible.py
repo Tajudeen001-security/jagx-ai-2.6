@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Sequence
 from urllib.parse import urlparse
 
@@ -118,12 +120,19 @@ class OpenAICompatibleProvider:
         temperature: float = 0.2,
     ) -> str:
         """Submit a validated image data URL to a configured vision-capable model."""
-        if not isinstance(data_url, str) or not data_url.startswith(
-            ("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")
-        ):
+        if not isinstance(data_url, str) or len(data_url) > (5 * 1024 * 1024 * 4 // 3 + 256):
+            raise ValueError("image data URL is invalid or too large")
+        header, separator, encoded = data_url.partition(",")
+        if not separator or header not in {
+            "data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64"
+        }:
             raise ValueError("image must be a supported base64 data URL")
-        if len(data_url) > (5 * 1024 * 1024 * 4 // 3 + 256):
-            raise ValueError("image exceeds the 5 MiB limit")
+        try:
+            image_bytes = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("image data URL contains invalid base64") from exc
+        if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
+            raise ValueError("image must contain 1 byte to 5 MiB of data")
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
             raise ValueError("prompt must contain 1 to 4000 characters")
         if not model or not model.strip():
