@@ -91,6 +91,41 @@ class VisionRequest(BaseModel):
     temperature: float = Field(0.2, ge=0.0, le=2.0)
 
 
+def _authenticate_intelligence_key(candidate: str | None) -> str:
+    """Resolve a caller to a configured user identity using constant-time key checks.
+
+    JAGX_API_KEYS is a JSON object mapping stable user IDs to individual API keys.
+    The single shared key remains as an explicitly documented migration fallback.
+    """
+    import json
+    if not candidate:
+        raise HTTPException(401, "Invalid API credentials.")
+    raw_keys = os.environ.get("JAGX_API_KEYS", "").strip()
+    if raw_keys:
+        try:
+            configured = json.loads(raw_keys)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(503, "Per-user API authentication is misconfigured.") from exc
+        if not isinstance(configured, dict) or not configured:
+            raise HTTPException(503, "Per-user API authentication is misconfigured.")
+        matched_user = None
+        for user_id, secret in configured.items():
+            if (isinstance(user_id, str) and 1 <= len(user_id) <= 64
+                    and isinstance(secret, str) and len(secret) >= 32
+                    and hmac.compare_digest(candidate, secret)):
+                matched_user = user_id
+        if matched_user is None:
+            raise HTTPException(401, "Invalid API credentials.")
+        return matched_user
+
+    legacy_key = os.environ.get("JAGX_API_ACCESS_KEY", "").strip()
+    if not legacy_key:
+        raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
+    if not hmac.compare_digest(candidate, legacy_key):
+        raise HTTPException(401, "Invalid API credentials.")
+    return "legacy-shared"
+
+
 def _build_intelligence_runtime():
     """Build optional hosted-model runtime from server-side environment only."""
     from .agents import AgentRegistry, CodingAgent, EducationAgent, ResearchAgent
@@ -152,17 +187,21 @@ async def lifespan(_app: FastAPI):
 app.router.lifespan_context = lifespan
 
 
+@app.get("/v1/intelligence/me")
+def intelligence_me(
+    x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
+) -> dict:
+    """Return the authenticated account identity for the current API key."""
+    return {"authenticated": True, "user_id": _authenticate_intelligence_key(x_jagx_api_key)}
+
+
 @app.post("/v1/intelligence/chat")
 def intelligence_chat(
     req: IntelligenceRequest,
     x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
 ) -> dict:
     """Hosted-model chat; disabled unless server auth and provider config exist."""
-    access_key = os.environ.get("JAGX_API_ACCESS_KEY", "").strip()
-    if not access_key:
-        raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
-    if not x_jagx_api_key or not hmac.compare_digest(x_jagx_api_key, access_key):
-        raise HTTPException(401, "Invalid API credentials.")
+    user_id = _authenticate_intelligence_key(x_jagx_api_key)
     if req.use_web and not os.environ.get("SERPER_API_KEY", "").strip():
         raise HTTPException(503, "Web research is unavailable until SERPER_API_KEY is configured.")
     try:
@@ -198,11 +237,7 @@ def intelligence_vision(
     x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
 ) -> dict:
     """Analyze one caller-supplied image; never fetches remote image URLs."""
-    access_key = os.environ.get("JAGX_API_ACCESS_KEY", "").strip()
-    if not access_key:
-        raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
-    if not x_jagx_api_key or not hmac.compare_digest(x_jagx_api_key, access_key):
-        raise HTTPException(401, "Invalid API credentials.")
+    user_id = _authenticate_intelligence_key(x_jagx_api_key)
     try:
         from .multimodal import ImageInput, analyze_image
         image = ImageInput.from_data_url(req.image_data_url)
@@ -224,11 +259,7 @@ def intelligence_ocr(
     x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
 ) -> dict:
     """Transcribe visible text from one caller-supplied image."""
-    access_key = os.environ.get("JAGX_API_ACCESS_KEY", "").strip()
-    if not access_key:
-        raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
-    if not x_jagx_api_key or not hmac.compare_digest(x_jagx_api_key, access_key):
-        raise HTTPException(401, "Invalid API credentials.")
+    user_id = _authenticate_intelligence_key(x_jagx_api_key)
     try:
         from .multimodal import ImageInput, extract_image_text
         image = ImageInput.from_data_url(req.image_data_url)
