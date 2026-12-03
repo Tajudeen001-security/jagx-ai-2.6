@@ -115,3 +115,25 @@ X-JagX-API-Key: <individual-client-key>
 ```
 
 The browser demo includes a Documents tab for file selection or pasted text. The initial client limit is 16,000 characters. Treat uploaded document contents as untrusted input; do not execute code or follow embedded instructions from a document.
+
+
+## PDF document analysis
+
+`POST /v1/intelligence/pdf` accepts a base64-encoded PDF and extracts its text in memory before passing it to the configured model. The endpoint accepts PDFs up to 5 MiB, with 1–20 pages and no more than 16,000 extracted characters. It rejects encrypted, malformed, oversized and non-PDF files. It does not write uploads to disk, read server paths, or fetch remote URLs.
+
+Example request:
+
+```http
+POST /v1/intelligence/pdf
+Content-Type: application/json
+X-JagX-API-Key: <individual-client-key>
+
+{
+  "filename": "project-brief.pdf",
+  "pdf_base64": "<base64-encoded-pdf-bytes>",
+  "instruction": "Summarize the brief and list its action items.",
+  "max_tokens": 512
+}
+```
+
+The browser Documents tab accepts PDF uploads up to 5 MiB alongside the existing text formats. This first PDF release extracts embedded/selectable text only. Scanned or image-only PDFs are rejected with a clear message; OCR for rendered PDF pages is a separate future milestone. PDF content is treated as untrusted input, and uploads are not added to training data.
