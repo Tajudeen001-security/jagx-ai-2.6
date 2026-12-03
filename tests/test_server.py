@@ -324,7 +324,8 @@ def test_pdf_api_rejects_invalid_base64(client, monkeypatch):
     assert r.status_code == 422
 
 
-def test_pdf_ocr_api_requires_authentication(client):
+def test_pdf_ocr_api_requires_authentication(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
     r = client.post(
         "/v1/intelligence/pdf/ocr",
         json={"filename": "scan.pdf", "pdf_base64": "JVBERi0xLjQ="},
