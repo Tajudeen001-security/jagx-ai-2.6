@@ -1,6 +1,8 @@
 """Explicit specialist allowlist; unknown agent IDs fail closed."""
 from __future__ import annotations
+
 from .base import AgentRequest, AgentResult, SpecialistAgent
+
 
 class AgentRegistry:
     def __init__(self) -> None:
@@ -14,12 +16,14 @@ class AgentRegistry:
             raise ValueError(f"agent already registered: {agent_id}")
         self._agents[agent_id] = agent
 
-    def run(self, agent_id: str, request: AgentRequest) -> AgentResult:
+    def get(self, agent_id: str) -> SpecialistAgent:
         try:
-            agent = self._agents[agent_id]
+            return self._agents[agent_id]
         except KeyError as exc:
             raise LookupError(f"unknown specialist agent: {agent_id}") from exc
-        return agent.run(request)
+
+    def run(self, agent_id: str, request: AgentRequest) -> AgentResult:
+        return self.get(agent_id).run(request)
 
     def list_ids(self) -> list[str]:
         return sorted(self._agents)
