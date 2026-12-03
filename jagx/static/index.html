@@ -111,10 +111,10 @@ $("documentFile").addEventListener("change",async()=>{
  const isPdf=ext===".pdf";
  if(!allowed.includes(ext)||file.size>((isPdf||ext===".docx"||ext===".xlsx")?5*1024*1024:1024*1024)){$("answer").textContent="Choose TXT, MD, CSV or JSON (1 MiB max), or PDF, DOCX or XLSX (5 MiB max).";return;}
  try{
-  if(isPdf){
+  if(isPdf||ext===".docx"||ext===".xlsx"){
    const reader=new FileReader();
    reader.onload=()=>{const encoded=String(reader.result).split(",")[1]||"";documentFilename=file.name;$("documentContent").value="";if(isPdf){pdfBase64=encoded;$("answer").textContent="PDF selected. Choose scanned-PDF OCR if the pages are images or contain no selectable text.";}else{officeBase64=encoded;$("answer").textContent=ext.toUpperCase()+" selected. JagX will extract document text and spreadsheet values/formulas without executing macros or formulas.";}};
-   reader.onerror=()=>{$("answer").textContent="The PDF could not be read from this device.";};
+   reader.onerror=()=>{$("answer").textContent="The selected document could not be read from this device.";};
    reader.readAsDataURL(file);
    return;
   }
@@ -135,7 +135,10 @@ $("run").addEventListener("click",async()=>{
    endpoint="/v1/intelligence/chat";body={prompt,max_tokens:Number($("tokens").value),temperature:0.2,use_web:$("web").checked,web_limit:5};
   }else if(mode==="document"){
    const content=$("documentContent").value;
-   if(pdfBase64){
+   if(officeBase64){
+    endpoint="/v1/intelligence/office";
+    body={filename:documentFilename,file_base64:officeBase64,instruction:$("documentInstruction").value,max_tokens:512};
+   }else if(pdfBase64){
     const useOcr=$("pdfOcrMode").checked;
     endpoint=useOcr?"/v1/intelligence/pdf/ocr":"/v1/intelligence/pdf";
     body={filename:documentFilename,pdf_base64:pdfBase64,instruction:$("documentInstruction").value,max_tokens:512};
