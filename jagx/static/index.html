@@ -92,7 +92,7 @@ async function checkApi(){
 $("check").addEventListener("click",checkApi);
 $("run").addEventListener("click",async()=>{
  const btn=$("run");btn.disabled=true;$("answer").textContent="Working…";$("sources").replaceChildren();$("meta").textContent="";
- const started=performance.now();
+ const started=performance.now();$("answer").classList.remove("error");
  try{
   const h=headers();let endpoint,body;
   if(mode==="chat"){
