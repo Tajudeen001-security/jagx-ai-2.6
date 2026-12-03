@@ -93,3 +93,25 @@ For deployments serving more than one user, configure `JAGX_API_KEYS` as a JSON 
 Set this JSON as a server-side environment secret. The server checks each supplied key with constant-time comparison and resolves the caller to its configured account ID. `GET /v1/intelligence/me` verifies the key and returns the associated account ID. When `JAGX_API_KEYS` is configured, it takes precedence over the legacy `JAGX_API_ACCESS_KEY` shared key. The legacy key remains only for single-operator migration/testing; do not distribute one shared key to public users.
 
 This is API-key identity, not a complete signup/password/session system. Add secure key issuance and revocation, persistent per-account quotas/rate limits, audit logging, and a recovery process before public launch. Keep keys out of URLs, logs, source code, and browser local storage.
+
+
+## Text document analysis
+
+`POST /v1/intelligence/document` accepts a UTF-8 text document and asks the configured model to analyze it. Supported extensions are `.txt`, `.md`, `.csv` and `.json`. The API accepts a maximum of 16,000 characters per request and does not read server filesystem paths or fetch remote files. PDF, DOCX, XLSX and scanned-document parsing are not supported by this first endpoint.
+
+Example:
+
+```http
+POST /v1/intelligence/document
+Content-Type: application/json
+X-JagX-API-Key: <individual-client-key>
+
+{
+  "filename": "project-notes.md",
+  "content": "# Project\nJagX Intelligence is...",
+  "instruction": "Summarize the document and list its action items.",
+  "max_tokens": 512
+}
+```
+
+The browser demo includes a Documents tab for file selection or pasted text. The initial client limit is 16,000 characters. Treat uploaded document contents as untrusted input; do not execute code or follow embedded instructions from a document.
