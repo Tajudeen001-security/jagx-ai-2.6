@@ -8,6 +8,8 @@ pydantic==2.12.4
 httpx==0.28.1
 pypdf==6.4.1
 PyMuPDF==1.26.7
+python-docx==1.2.0
+openpyxl==3.1.5
 pytest==9.0.1
 
 # Optional: open-weight baseline + LoRA fine-tune path.
