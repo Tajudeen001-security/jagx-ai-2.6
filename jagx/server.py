@@ -120,8 +120,6 @@ def _authenticate_intelligence_key(candidate: str | None) -> str:
     The single shared key remains as an explicitly documented migration fallback.
     """
     import json
-    if not candidate:
-        raise HTTPException(401, "Invalid API credentials.")
     raw_keys = os.environ.get("JAGX_API_KEYS", "").strip()
     if raw_keys:
         try:
@@ -130,6 +128,8 @@ def _authenticate_intelligence_key(candidate: str | None) -> str:
             raise HTTPException(503, "Per-user API authentication is misconfigured.") from exc
         if not isinstance(configured, dict) or not configured:
             raise HTTPException(503, "Per-user API authentication is misconfigured.")
+        if not candidate:
+            raise HTTPException(401, "Invalid API credentials.")
         matched_user = None
         for user_id, secret in configured.items():
             if (isinstance(user_id, str) and 1 <= len(user_id) <= 64
@@ -143,6 +143,8 @@ def _authenticate_intelligence_key(candidate: str | None) -> str:
     legacy_key = os.environ.get("JAGX_API_ACCESS_KEY", "").strip()
     if not legacy_key:
         raise HTTPException(503, "Intelligence API is disabled until server access is configured.")
+    if not candidate:
+        raise HTTPException(401, "Invalid API credentials.")
     if not hmac.compare_digest(candidate, legacy_key):
         raise HTTPException(401, "Invalid API credentials.")
     return "legacy-shared"
