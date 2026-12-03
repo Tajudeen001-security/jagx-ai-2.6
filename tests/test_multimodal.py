@@ -71,3 +71,21 @@ def test_vision_wrapper_rejects_empty_response():
 
     with pytest.raises(ProviderError):
         analyze_image(EmptyVisionProvider(), ImageInput("image/png", b"x"), model="vision-model")
+
+
+def test_image_text_extraction_uses_transcription_instruction():
+    from jagx.multimodal.ocr import extract_image_text
+
+    class FakeVisionProvider:
+        provider_id = "ocr-test"
+
+        def analyze_image(self, data_url, **kwargs):
+            assert "Transcribe all clearly visible text" in kwargs["prompt"]
+            assert kwargs["temperature"] == 0.0
+            return "WELCOME TO LAGOS"
+
+    result = extract_image_text(
+        FakeVisionProvider(), ImageInput("image/jpeg", b"image-bytes"), model="ocr-model"
+    )
+    assert result.text == "WELCOME TO LAGOS"
+    assert result.provider == "ocr-test"
