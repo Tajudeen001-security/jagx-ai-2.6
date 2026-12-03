@@ -75,3 +75,8 @@ X-JagX-API-Key: <your-server-issued-client-key>
 ```
 
 Image data is limited to 5 MiB after base64 decoding; JPEG, PNG, or WebP MIME types are accepted only when the binary signature matches the declared type. The request string is bounded before decoding. Keep uploads private and obtain user consent before processing personal images. This API does not store uploaded images in a dataset or use them for training. A camera/mobile client must request operating-system permission and provide a visible capture/upload action; the server never activates a device camera.
+
+
+## Browser demo
+
+The root page now provides a browser demo for hosted chat, optional web research, image understanding and OCR. A user must enter a JagX client access key issued by the deployment operator; the page keeps it in memory only and sends it only to the same-origin API endpoints. It never asks for or exposes the model-provider secret. Do not distribute the shared server access key as a public credential; before a public launch, replace this demonstration key gate with per-user authentication, short-lived sessions, quotas and rate limiting.
