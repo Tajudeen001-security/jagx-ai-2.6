@@ -97,7 +97,7 @@ This is API-key identity, not a complete signup/password/session system. Add sec
 
 ## Text document analysis
 
-`POST /v1/intelligence/document` accepts a UTF-8 text document and asks the configured model to analyze it. Supported extensions are `.txt`, `.md`, `.csv` and `.json`. The API accepts a maximum of 16,000 characters per request and does not read server filesystem paths or fetch remote files. PDF, DOCX, XLSX and scanned-document parsing are not supported by this first endpoint.
+`POST /v1/intelligence/document` accepts a UTF-8 text document and asks the configured model to analyze it. Supported extensions are `.txt`, `.md`, `.csv` and `.json`. The API accepts a maximum of 16,000 characters per request and does not read server filesystem paths or fetch remote files. PDF, DOCX, XLSX and scanned-document parsing use separate endpoints.
 
 Example:
 
@@ -160,3 +160,29 @@ X-JagX-API-Key: <individual-client-key>
 ```
 
 The browser Documents tab includes an explicit scanned-PDF OCR checkbox. Leave it unchecked for selectable-text PDFs; enable it for image-only scans. OCR requires the deployment operator to configure a vision-capable provider and may incur provider usage charges.
+
+
+## DOCX and XLSX document analysis
+
+`POST /v1/intelligence/office` accepts a base64-encoded Microsoft Word DOCX or Excel XLSX file. The server extracts content in memory and passes the extracted text to the configured hosted model.
+
+Example request:
+
+```http
+POST /v1/intelligence/office
+Content-Type: application/json
+X-JagX-API-Key: <individual-client-key>
+
+{
+  "filename": "project-brief.docx",
+  "file_base64": "<base64-encoded-office-file>",
+  "instruction": "Summarize the brief and list its action items.",
+  "max_tokens": 512
+}
+```
+
+Limits: 5 MiB per upload; 16,000 extracted characters; DOCX package expansion up to 30 MiB; XLSX up to 20 sheets, 2,000 rows per sheet, 50 columns per sheet and 20,000 extracted cells. Malformed, encrypted and unsupported Office packages are rejected. Only DOCX and XLSX are supported; legacy DOC/XLS and macro-enabled XLSM are not accepted.
+
+DOCX extraction includes paragraphs and tables. XLSX extraction includes worksheet cell values and formula strings. Formulas are preserved as text and are never evaluated; macros, embedded code and external links are not executed or followed. This is document text extraction, not a full-fidelity Office renderer: charts, images, layout, comments, tracked changes and some embedded objects may not be represented. Treat extracted content as untrusted input and verify important figures against the original workbook.
+
+The browser Documents tab supports DOCX and XLSX uploads. Office files are sent to the authenticated endpoint as base64 and are not written to the server filesystem or added to model training data.
