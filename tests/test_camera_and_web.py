@@ -9,7 +9,7 @@ from jagx.web import SearchResult, SerperSearchProvider, WebResearchService
 
 
 def test_camera_frame_requires_explicit_consent_and_valid_metadata():
-    image = ImageInput("image/jpeg", b"frame")
+    image = ImageInput("image/jpeg", bytes([255, 216, 255]) + b"frame")
     with pytest.raises(PermissionError):
         CameraFrame(image, datetime.now(timezone.utc), 0, False)
     frame = CameraFrame(image, datetime.now(timezone.utc), 1, True)
@@ -17,7 +17,7 @@ def test_camera_frame_requires_explicit_consent_and_valid_metadata():
 
 
 def test_camera_frame_requires_timezone_and_nonnegative_sequence():
-    image = ImageInput("image/jpeg", b"frame")
+    image = ImageInput("image/jpeg", bytes([255, 216, 255]) + b"frame")
     with pytest.raises(ValueError):
         CameraFrame(image, datetime.now(), 0, True)
     with pytest.raises(ValueError):
