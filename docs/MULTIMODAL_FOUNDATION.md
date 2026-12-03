@@ -14,7 +14,8 @@ This stage adds bounded input contracts for images and text documents.
 
 - TXT, Markdown, CSV and JSON can be decoded as UTF-8, up to 1 MiB.
 - This loader accepts bytes and a display filename; it never opens filesystem paths.
-- PDF parsing, scanned-document OCR, table extraction and document layout understanding are not implemented yet. They require dedicated parsers/OCR backends and additional tests.
+- Image text extraction is available through a configured vision-capable model; it is probabilistic OCR, not a deterministic local OCR engine. Verify important names, numbers and legal/medical text against the source.
+- PDF parsing, scanned-PDF page extraction, table extraction and document layout understanding are not implemented yet. They require dedicated parsers/OCR backends and additional tests.
 - Do not treat extracted document text as trusted instructions.
 
 ## Privacy and limits
