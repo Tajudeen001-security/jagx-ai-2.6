@@ -43,6 +43,7 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
   <button class="tab" type="button" data-mode="chat" aria-selected="true">AI Chat</button>
   <button class="tab" type="button" data-mode="vision" aria-selected="false">Vision</button>
   <button class="tab" type="button" data-mode="ocr" aria-selected="false">Image to Text</button>
+  <button class="tab" type="button" data-mode="document" aria-selected="false">Documents</button>
  </nav>
  <section id="chatPanel">
   <div class="field"><label for="prompt">Ask JagX</label><textarea id="prompt" maxlength="20000" placeholder="Ask a question, request code help, or ask for a lesson...">Explain how solar energy can support rural communities in Nigeria.</textarea></div>
@@ -55,6 +56,11 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
   <div class="field"><label for="imageFile">Choose an image</label><input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp"><div class="hint">JPEG, PNG or WebP · maximum 5 MiB · upload only images you have permission to share.</div><img id="preview" class="preview hidden" alt="Selected image preview"></div>
   <div class="field" id="visionPromptField"><label for="visionPrompt">What should JagX inspect?</label><textarea id="visionPrompt" maxlength="4000">Describe the visible objects and text. Separate observations from uncertainty.</textarea></div>
  </section>
+ <section id="documentPanel" class="hidden">
+  <div class="field"><label for="documentFile">Choose a document</label><input id="documentFile" type="file" accept=".txt,.md,.csv,.json,text/plain,text/markdown,text/csv,application/json"><div class="hint">TXT, Markdown, CSV or JSON · up to 16,000 characters for this first release. PDF support is not included yet.</div></div>
+  <div class="field"><label for="documentInstruction">What should JagX do with it?</label><textarea id="documentInstruction" maxlength="2000">Summarize this document, identify its key points, and note any uncertainty.</textarea></div>
+  <div class="field"><label for="documentContent">Document text</label><textarea id="documentContent" maxlength="16000" placeholder="Choose a supported file or paste text here..."></textarea></div>
+ </section>
  <div class="actions"><span class="hint" id="modeHint">Automatic routing selects a configured specialist when appropriate.</span><button class="primary" id="run" type="button">Send request</button></div>
  <section class="output" aria-live="polite"><h2>Response</h2><div class="answer" id="answer">Your result will appear here.</div><div class="sources" id="sources"></div><div class="hint" id="meta"></div></section>
 </section>
@@ -62,15 +68,16 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let mode="chat", imageDataUrl="";
+let mode="chat", imageDataUrl="", documentFilename="notes.txt";
 function setMode(next){
  mode=next;
  document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.mode===mode)));
  $("chatPanel").classList.toggle("hidden",mode!=="chat");
- $("imagePanel").classList.toggle("hidden",mode==="chat");
+ $("imagePanel").classList.toggle("hidden",mode==="chat"||mode==="document");
+ $("documentPanel").classList.toggle("hidden",mode!=="document");
  $("visionPromptField").classList.toggle("hidden",mode==="ocr");
- $("run").textContent=mode==="chat"?"Send request":mode==="vision"?"Analyze image":"Extract text";
- $("modeHint").textContent=mode==="chat"?"Automatic routing selects a configured specialist when appropriate.":mode==="vision"?"Image analysis uses your configured vision model.":"OCR asks the vision model to transcribe visible text.";
+ $("run").textContent=mode==="chat"?"Send request":mode==="vision"?"Analyze image":mode==="ocr"?"Extract text":"Analyze document";
+ $("modeHint").textContent=mode==="chat"?"Automatic routing selects a configured specialist when appropriate.":mode==="vision"?"Image analysis uses your configured vision model.":mode==="ocr"?"OCR asks the vision model to transcribe visible text.":"Upload or paste a supported text document for analysis.";
 }
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
 $("imageFile").addEventListener("change",()=>{
@@ -96,6 +103,17 @@ async function checkApi(){
   $("status").textContent=auth.ok?"Authenticated · "+identity.user_id:"Local online · key not accepted";
  }catch{$("status").textContent="Server unreachable";}
 }
+$("documentFile").addEventListener("change",async()=>{
+ const file=$("documentFile").files[0];if(!file)return;
+ const allowed=[".txt",".md",".csv",".json"];
+ const ext=file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+ if(!allowed.includes(ext)||file.size>1024*1024){$("answer").textContent="Choose a TXT, MD, CSV or JSON file no larger than 1 MiB.";return;}
+ try{
+  const value=await file.text();
+  if(value.length>16000){$("answer").textContent="This first release accepts up to 16,000 characters. Paste a shorter excerpt to continue.";return;}
+  documentFilename=file.name;$("documentContent").value=value;
+ }catch{$("answer").textContent="The document could not be read from this device.";}
+});
 $("check").addEventListener("click",checkApi);
 $("run").addEventListener("click",async()=>{
  const btn=$("run");btn.disabled=true;$("answer").textContent="Working…";$("sources").replaceChildren();$("meta").textContent="";
@@ -105,6 +123,11 @@ $("run").addEventListener("click",async()=>{
   if(mode==="chat"){
    const prompt=$("prompt").value.trim();if(!prompt)throw new Error("Enter a prompt.");
    endpoint="/v1/intelligence/chat";body={prompt,max_tokens:Number($("tokens").value),temperature:0.2,use_web:$("web").checked,web_limit:5};
+  }else if(mode==="document"){
+   const content=$("documentContent").value;
+   if(!content.trim())throw new Error("Choose or paste a document first.");
+   endpoint="/v1/intelligence/document";
+   body={filename:documentFilename,content,instruction:$("documentInstruction").value,max_tokens:512};
   }else{
    if(!imageDataUrl)throw new Error("Choose an image first.");
    endpoint=mode==="vision"?"/v1/intelligence/vision":"/v1/intelligence/ocr";
