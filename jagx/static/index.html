@@ -57,7 +57,8 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
   <div class="field" id="visionPromptField"><label for="visionPrompt">What should JagX inspect?</label><textarea id="visionPrompt" maxlength="4000">Describe the visible objects and text. Separate observations from uncertainty.</textarea></div>
  </section>
  <section id="documentPanel" class="hidden">
-  <div class="field"><label for="documentFile">Choose a document</label><input id="documentFile" type="file" accept=".txt,.md,.csv,.json,.pdf,text/plain,text/markdown,text/csv,application/json,application/pdf"><div class="hint">TXT, Markdown, CSV or JSON up to 16,000 characters; text-based PDF up to 5 MiB and 20 pages. Scanned PDFs are not supported yet.</div></div>
+  <div class="field"><label for="documentFile">Choose a document</label><input id="documentFile" type="file" accept=".txt,.md,.csv,.json,.pdf,text/plain,text/markdown,text/csv,application/json,application/pdf"><div class="hint">TXT, Markdown, CSV or JSON up to 16,000 characters; PDF up to 5 MiB. Text extraction supports 20 pages; scanned-PDF OCR supports 5 pages and requires a vision model.</div></div>
+  <div class="field"><label><input id="pdfOcrMode" type="checkbox"> Use scanned-PDF OCR (vision model, up to 5 pages)</label></div>
   <div class="field"><label for="documentInstruction">What should JagX do with it?</label><textarea id="documentInstruction" maxlength="2000">Summarize this document, identify its key points, and note any uncertainty.</textarea></div>
   <div class="field"><label for="documentContent">Document text</label><textarea id="documentContent" maxlength="16000" placeholder="Choose a supported file or paste text here..."></textarea></div>
  </section>
@@ -112,7 +113,7 @@ $("documentFile").addEventListener("change",async()=>{
  try{
   if(isPdf){
    const reader=new FileReader();
-   reader.onload=()=>{pdfBase64=String(reader.result).split(",")[1]||"";documentFilename=file.name;$("documentContent").value="";$("answer").textContent="PDF selected. JagX will extract its text during analysis. Scanned PDFs are not supported yet.";};
+   reader.onload=()=>{pdfBase64=String(reader.result).split(",")[1]||"";documentFilename=file.name;$("documentContent").value="";$("answer").textContent="PDF selected. Choose scanned-PDF OCR if the pages are images or contain no selectable text.";};
    reader.onerror=()=>{$("answer").textContent="The PDF could not be read from this device.";};
    reader.readAsDataURL(file);
    return;
@@ -135,7 +136,8 @@ $("run").addEventListener("click",async()=>{
   }else if(mode==="document"){
    const content=$("documentContent").value;
    if(pdfBase64){
-    endpoint="/v1/intelligence/pdf";
+    const useOcr=$("pdfOcrMode").checked;
+    endpoint=useOcr?"/v1/intelligence/pdf/ocr":"/v1/intelligence/pdf";
     body={filename:documentFilename,pdf_base64:pdfBase64,instruction:$("documentInstruction").value,max_tokens:512};
    }else{
     if(!content.trim())throw new Error("Choose or paste a document first.");
