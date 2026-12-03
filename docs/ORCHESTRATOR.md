@@ -1,41 +1,23 @@
 # JagX Intelligence Orchestrator
 
-The first orchestration release is deliberately conservative and inspectable.
+The orchestrator uses transparent first-pass routing and bounded model calls.
 
 ## Request flow
 
-1. Validate the incoming prompt and enforce a configured character limit.
-2. Classify the request with transparent keyword signals into general, research, coding, education, vision, audio, or robotics.
-3. Build an immutable task plan with a unique task ID and one declared step.
-4. Resolve exactly the selected provider from the explicit provider registry.
-5. Make one bounded model call and return both the plan and provider response.
+1. Validate the incoming prompt and enforce configured character and token limits.
+2. Classify the request with explicit keyword signals into general, research, coding, education, vision, audio, or robotics.
+3. For research, coding, and education, use the matching specialist only when an explicit AgentRegistry has been supplied and the agent is registered.
+4. Otherwise use the configured default provider. Explicit provider/model overrides bypass specialist defaults.
+5. Build an immutable one-step plan and make exactly one provider call.
+
+## Specialist setup
+
+Register only the specialist implementations the deployment intends to expose. Each agent has its own configured provider and model. The orchestrator does not silently substitute an agent if registration is missing.
 
 ## Current boundaries
 
-- Classification is heuristic routing, not an advanced reasoning model.
-- The router does not silently select or fall back to a provider.
-- The first release performs one model call only; it does not run tools, chains, agents, or autonomous loops.
-- Token and prompt limits are enforced before the provider call.
-- There are no external writes, purchases, messages, deployments, or physical-device operations.
-- A future policy/authority layer must be implemented before tool execution is introduced.
-
-## Example
-
-```python
-from jagx.orchestration import JagXOrchestrator
-from jagx.providers import ProviderRegistry
-
-registry = ProviderRegistry()
-registry.register(my_provider)
-
-orchestrator = JagXOrchestrator(
-    registry,
-    default_provider="openai-compatible",
-    default_model="your-model-id",
-    max_tokens=512,
-)
-
-result = orchestrator.run("Explain how solar panels work")
-print(result.plan.intent)
-print(result.response.text)
-```
+- Classification is heuristic routing, not advanced reasoning or a learned router.
+- The specialist agents are distinct instruction profiles, not independently trained JagX models.
+- Vision, audio, and robotics intents still use the configured default provider; dedicated modality adapters are not implemented here.
+- Each request makes one bounded model call. There are no tools, web browsing, autonomous loops, repository writes, purchases, deployments, or physical-device operations.
+- A future policy/authority layer must be integrated before tool execution is introduced.
