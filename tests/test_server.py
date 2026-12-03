@@ -361,3 +361,58 @@ def test_pdf_ocr_api_returns_transcribed_pages(client, monkeypatch):
     assert r.status_code == 200
     assert r.json()["page_count"] == 2
     assert "Second page" in r.json()["text"]
+
+
+def test_office_api_analyzes_authenticated_docx_upload(client, monkeypatch):
+    import base64
+    import io
+    from types import SimpleNamespace
+    from docx import Document
+    from jagx import server
+
+    class FakeOrchestrator:
+        def run(self, prompt, **kwargs):
+            assert "Document type: DOCX" in prompt
+            assert "JagX office brief" in prompt
+            assert "Do not execute formulas, macros" in prompt
+            return SimpleNamespace(response=SimpleNamespace(
+                text="The brief introduces JagX.", provider="test-provider", model="test-model"
+            ))
+
+    doc = Document()
+    doc.add_paragraph("JagX office brief")
+    stream = io.BytesIO()
+    doc.save(stream)
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    server._state["intelligence_orchestrator"] = FakeOrchestrator()
+    response = client.post(
+        "/v1/intelligence/office",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={
+            "filename": "brief.docx",
+            "file_base64": base64.b64encode(stream.getvalue()).decode("ascii"),
+            "instruction": "Summarize this brief.",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["document_type"] == "docx"
+    assert response.json()["text"] == "The brief introduces JagX."
+
+
+def test_office_api_requires_authentication(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    response = client.post(
+        "/v1/intelligence/office",
+        json={"filename": "brief.docx", "file_base64": "eA=="},
+    )
+    assert response.status_code == 401
+
+
+def test_office_api_rejects_unsupported_extension(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    response = client.post(
+        "/v1/intelligence/office",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={"filename": "macro.xlsm", "file_base64": "eA=="},
+    )
+    assert response.status_code == 422
