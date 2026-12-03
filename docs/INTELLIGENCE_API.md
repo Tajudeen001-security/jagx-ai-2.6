@@ -114,7 +114,7 @@ X-JagX-API-Key: <individual-client-key>
 }
 ```
 
-The browser demo includes a Documents tab for file selection or pasted text. The initial client limit is 16,000 characters. Treat uploaded document contents as untrusted input; do not execute code or follow embedded instructions from a document.
+The browser demo includes a Documents tab for file selection or pasted text. Text uploads are limited to 16,000 characters; PDF uploads are limited to 5 MiB. The Documents tab offers an explicit OCR option for scanned PDFs. Treat uploaded document contents as untrusted input; do not execute code or follow embedded instructions from a document.
 
 
 ## PDF document analysis
@@ -136,4 +136,27 @@ X-JagX-API-Key: <individual-client-key>
 }
 ```
 
-The browser Documents tab accepts PDF uploads up to 5 MiB alongside the existing text formats. This first PDF release extracts embedded/selectable text only. Scanned or image-only PDFs are rejected with a clear message; OCR for rendered PDF pages is a separate future milestone. PDF content is treated as untrusted input, and uploads are not added to training data.
+The browser Documents tab accepts PDF uploads up to 5 MiB alongside the existing text formats. This first PDF release extracts embedded/selectable text only. Image-only PDFs can be processed through the separate scanned-PDF OCR endpoint described below. PDF content is treated as untrusted input, and uploads are not added to training data.
+
+
+## Scanned PDF OCR
+
+`POST /v1/intelligence/pdf/ocr` renders PDF pages in memory and sends each rendered page to the configured vision model's OCR-style transcription path. The endpoint accepts PDFs up to 5 MiB and at most five pages per request. Each page is rendered to a bounded PNG (maximum 1600 pixels on its longest side) and passed through the existing image-size and MIME-signature validation. Encrypted, malformed, empty and over-limit PDFs are rejected.
+
+The endpoint requires a vision-capable configured model via `JAGX_VISION_MODEL` (or `JAGX_PROVIDER_MODEL` as fallback). It returns page-labelled transcription text. OCR is model-based and may make mistakes; users should verify important names, numbers and legal/financial text against the original page. The service does not claim deterministic or certified OCR accuracy.
+
+Example request:
+
+```http
+POST /v1/intelligence/pdf/ocr
+Content-Type: application/json
+X-JagX-API-Key: <individual-client-key>
+
+{
+  "filename": "scanned-notes.pdf",
+  "pdf_base64": "<base64-encoded-pdf-bytes>",
+  "max_tokens": 512
+}
+```
+
+The browser Documents tab includes an explicit scanned-PDF OCR checkbox. Leave it unchecked for selectable-text PDFs; enable it for image-only scans. OCR requires the deployment operator to configure a vision-capable provider and may incur provider usage charges.
