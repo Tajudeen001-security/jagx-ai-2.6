@@ -150,3 +150,24 @@ Project documents:
 
 The current nano checkpoint is an experimental smoke-test model, not a frontier assistant. New model capability claims must be supported by versioned, reproducible evaluations. Existing training and inference functionality is preserved while the platform evolves.
 \n\n## Run locally on your laptop\n\nJagX includes a loopback-only local runner for Windows, macOS and Linux. Follow [the local installation guide](docs/LOCAL_INSTALL.md) to install dependencies, prepare the local checkpoint, run the hardware check, start offline terminal chat or launch the local browser server. Hosted intelligence and web research remain optional remote features. The included nano checkpoint is a smoke-test model, not a capable general assistant.\n
+
+## Independent JagX model — local-first
+
+JagX's core training and inference path is designed to run on your own computer without an AI provider API key. The model architecture, tokenizer, training loop, weights and local inference runtime are part of this repository. Provider integrations and internet research are optional add-ons; they are not the source of the core model's intelligence.
+
+Train the smoke-test corpus locally:
+
+```bash
+make install
+make pipeline
+```
+
+Train from text files already on your computer:
+
+```bash
+make local-train CORPUS="data/my_corpus.txt data/yoruba_corpus.txt"
+```
+
+Then use `make local-chat` or `make local-serve`. See [the independent local model plan](docs/OWN_MODEL_LOCAL_FIRST.md) and [laptop guide](docs/LOCAL_INSTALL.md).
+
+**Important:** the included nano model is only a pipeline test. Real JagX capability requires large, carefully curated and legally usable datasets, larger model configurations, substantial compute and rigorous evaluations. The goal is independence; the current checkpoint is not yet the finished assistant.
