@@ -1,4 +1,4 @@
-.PHONY: help install data train eval serve test pipeline clean
+.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve
 
 PY ?= python3
 
@@ -8,7 +8,7 @@ help:
 	@echo "  make data      build the tokenizer + token shards"
 	@echo "  make train     train the nano baseline"
 	@echo "  make eval      run the benchmark on the trained model"
-	@echo "  make serve     start the inference server on :8000"
+	@echo "  make serve     start the inference server on :8000"\n\t@echo "  make local-doctor  inspect laptop resources and local model files"\n\t@echo "  make local-chat    start offline terminal chat"\n\t@echo "  make local-serve   start loopback-only local browser server"
 	@echo "  make test      run the test suite"
 	@echo "  make pipeline  data -> train -> eval (one command, end to end)"
 	@echo "  make clean     remove generated artifacts"
