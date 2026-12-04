@@ -419,13 +419,13 @@ def test_office_api_rejects_unsupported_extension(client, monkeypatch):
 
 def test_audio_transcription_api_returns_transcript(client, monkeypatch):
     import base64
-    from jagx import server
+    from jagx import multimodal
 
     monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
     monkeypatch.setenv("JAGX_PROVIDER_BASE_URL", "https://speech.example/v1")
     monkeypatch.setenv("JAGX_PROVIDER_API_KEY", "server-provider-secret")
     monkeypatch.setenv("JAGX_AUDIO_MODEL", "whisper-test")
-    monkeypatch.setattr(server, "transcribe_audio", lambda audio, **kwargs: "Hello from Lagos.")
+    monkeypatch.setattr(multimodal, "transcribe_audio", lambda audio, **kwargs: "Hello from Lagos.")
     response = client.post(
         "/v1/intelligence/audio/transcriptions",
         headers={"X-JagX-API-Key": "correct-secret"},
