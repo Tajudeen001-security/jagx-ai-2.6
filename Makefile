@@ -1,4 +1,4 @@
-.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train
+.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -10,7 +10,7 @@ help:
 	@echo "  make install       install Python dependencies"
 	@echo "  make data          prepare a synthetic smoke-test corpus (offline)"
 	@echo "  make train         train the configured JagX model locally"
-	@echo "  make local-train CORPUS='data/*.txt'  train from your own local text files"
+	@echo "  make local-train CORPUS='data/*.txt'  train from your own local text files"\n\t@echo "  make train-laptop   train the 12M JagX laptop preset"
 	@echo "  make eval          run the local JagX benchmark"
 	@echo "  make serve         start the inference server"
 	@echo "  make local-doctor  inspect laptop resources and local model files"
