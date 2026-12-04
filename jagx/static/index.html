@@ -208,7 +208,6 @@ $("voiceStart").addEventListener("click",async()=>{
 $("voiceStop").addEventListener("click",()=>{
  if(voiceRecorder?.state==="recording"){$("voiceState").textContent="Stopping recording…";voiceRecorder.stop();}
 });
-let speechObjectUrl="";
 $("speak").addEventListener("click",async()=>{
  const button=$("speak");button.disabled=true;$("answer").textContent="Generating speech…";
  try{
