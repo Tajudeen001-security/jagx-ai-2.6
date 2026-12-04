@@ -24,6 +24,34 @@ ACTIONS = {
     "internet.download": {"required": {"root", "url", "destination", "approved_hosts"}, "optional": {"max_bytes"}},
 }
 
+
+def _summary(action: str, arguments: dict[str, Any]) -> str:
+    """Build only the selected action's summary; avoid eager access to other args."""
+    if action == "tools.list":
+        return "Inspect installed local tools"
+    if action == "workspace.tree":
+        return "List files in the selected workspace"
+    if action == "workspace.read":
+        return f"Read {arguments['path']} from the selected workspace"
+    if action == "project.create":
+        return f"Create a {arguments['template']} project named {arguments['name']}"
+    if action == "game.godot.create":
+        return f"Create Godot game project {arguments['name']}"
+    if action == "video.probe":
+        return f"Inspect media file {arguments['source']}"
+    if action == "video.trim":
+        return f"Trim {arguments['source']} into {arguments['output']}"
+    if action == "video.convert":
+        return f"Convert {arguments['source']} into {arguments['output']}"
+    if action == "video.extract_audio":
+        return f"Extract audio from {arguments['source']} into {arguments['output']}"
+    if action == "video.resize":
+        return f"Resize {arguments['source']} into {arguments['output']}"
+    if action == "internet.download":
+        return f"Download from {arguments['url']} to {arguments['destination']}"
+    raise ValueError(f"action has no summary: {action}")
+
+
 def propose(action: str, arguments: dict[str, Any]) -> dict:
     """Validate a proposed action and return a human-readable approval card."""
     if action not in ACTIONS:
@@ -37,24 +65,13 @@ def propose(action: str, arguments: dict[str, Any]) -> dict:
         raise ValueError(f"missing required arguments: {', '.join(sorted(missing))}")
     if extra:
         raise ValueError(f"unsupported arguments: {', '.join(sorted(extra))}")
-    summary = {
-        "tools.list": "Inspect installed local tools",
-        "workspace.tree": "List files in the selected workspace",
-        "workspace.read": f"Read {arguments['path']} from the selected workspace",
-        "project.create": f"Create a {arguments['template']} project named {arguments['name']}",
-        "game.godot.create": f"Create Godot game project {arguments['name']}",
-        "video.probe": f"Inspect media file {arguments['source']}",
-        "video.trim": f"Trim {arguments['source']} into {arguments['output']}",
-        "video.convert": f"Convert {arguments['source']} into {arguments['output']}",
-        "video.extract_audio": f"Extract audio from {arguments['source']} into {arguments['output']}",
-        "video.resize": f"Resize {arguments['source']} into {arguments['output']}",
-        "internet.download": f"Download from {arguments['url']} to {arguments['destination']}",
-    }[action]
+    summary = _summary(action, arguments)
     needs_approval = action.startswith(("video.", "internet.", "project.create", "game.godot.create", "workspace.read"))
     return {"status": "approval_required" if needs_approval else "ready",
             "action": action, "summary": summary, "arguments": arguments,
             "requires_user_approval": needs_approval,
             "warning": "This action only runs after explicit user approval." if needs_approval else None}
+
 
 def execute(action: str, arguments: dict[str, Any], *, approved: bool = False) -> dict:
     """Execute one allow-listed action; mutation/network tasks require approval."""
@@ -85,6 +102,7 @@ def execute(action: str, arguments: dict[str, Any], *, approved: bool = False) -
         raise ValueError("action has no executor")
     return {"status": "completed", "action": action, "result": result}
 
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="JagX local tool registry")
     parser.add_argument("action", choices=tuple(ACTIONS))
@@ -93,6 +111,7 @@ def main() -> None:
     args = parser.parse_args()
     arguments = json.loads(args.arguments)
     print(json.dumps(execute(args.action, arguments, approved=args.approve), indent=2))
+
 
 if __name__ == "__main__":
     main()
