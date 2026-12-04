@@ -55,3 +55,15 @@ as a narrowly scoped adapter with input validation, workspace confinement,
 timeouts, output limits, explicit approval and tests. Ask separately before
 installing programs, running builds that execute project scripts, accessing
 cameras/microphones, uploading files, deploying, or deleting data.
+## Offline game creation
+
+Create a starter Godot 4.x 2D game without downloading assets or packages:
+
+```bash
+python -m jagx.gamekit --workspace ./projects african-adventure
+```
+
+Open the generated project in Godot 4.x. It includes a main scene, a movable
+player, and a small project README. The generator refuses to overwrite a
+non-empty project. Godot must be installed separately; the generator does not
+silently install software or download game assets.
