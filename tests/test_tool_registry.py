@@ -40,5 +40,8 @@ def test_game_create_requires_approval(tmp_path):
 
 def test_workspace_read_only_action(tmp_path):
     (tmp_path / "hello.txt").write_text("hello")
-    result = execute("workspace.read", {"root": str(tmp_path), "path": "hello.txt"})
+    args = {"root": str(tmp_path), "path": "hello.txt"}
+    waiting = execute("workspace.read", args)
+    assert waiting["status"] == "approval_required"
+    result = execute("workspace.read", args, approved=True)
     assert result["result"]["content"] == "hello"
