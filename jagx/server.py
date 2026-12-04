@@ -27,7 +27,7 @@ configure_threads()
 
 import torch  # noqa: E402
 from fastapi import FastAPI, Header, HTTPException  # noqa: E402
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field, ConfigDict
 
 from .config import ModelConfig
@@ -121,6 +121,12 @@ class AudioRequest(BaseModel):
     audio_base64: str = Field(min_length=1, max_length=14_000_000)
     language: str | None = Field(default=None, max_length=32)
     prompt: str | None = Field(default=None, max_length=500)
+
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    voice: str = Field("alloy", min_length=1, max_length=64)
+    response_format: str = Field("mp3", pattern="^(mp3|wav|opus|aac|flac)$")
 
 
 class VisionRequest(BaseModel):
@@ -416,6 +422,39 @@ def intelligence_audio_transcription(
         "model": model,
         "user_id": user_id,
     }
+
+
+@app.post("/v1/intelligence/audio/speech")
+def intelligence_audio_speech(
+    req: SpeechRequest,
+    x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
+):
+    """Generate a bounded speech clip using the configured hosted speech model."""
+    user_id = _authenticate_intelligence_key(x_jagx_api_key)
+    base_url = os.environ.get("JAGX_PROVIDER_BASE_URL", "").strip()
+    api_key = os.environ.get("JAGX_PROVIDER_API_KEY", "").strip()
+    model = os.environ.get("JAGX_TTS_MODEL", "").strip()
+    if not (base_url and api_key and model):
+        raise HTTPException(503, "Hosted text-to-speech model is not configured.")
+    try:
+        from .multimodal.speech import synthesize_speech
+        audio, content_type = synthesize_speech(
+            req.text, base_url=base_url, api_key=api_key, model=model,
+            voice=req.voice, response_format=req.response_format,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, "Speech synthesis could not be completed.") from exc
+    return Response(
+        content=audio,
+        media_type=content_type,
+        headers={
+            "Content-Disposition": f'inline; filename="jagx-speech.{req.response_format}"',
+            "X-JagX-User-ID": user_id,
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.post("/v1/intelligence/office")
