@@ -11,7 +11,7 @@
 
 **Exit criteria:** clean baseline test run, reproducible smoke training, documented repository state.
 
-## Phase 1 — Core platform
+## Phase 1 — Core platform\n- Add a local laptop runner, hardware check and cross-platform setup guide; keep the local inference server bound to loopback by default.
 - Add a model-provider contract and a model gateway.
 - Keep the local JagX checkpoint as one provider.
 - Add optional compatible providers configured only through server-side environment variables.
@@ -19,7 +19,7 @@
 - Add bounded task routing; no unrestricted autonomous loops.
 - Add explicit capability scopes and approval gates for tool execution.
 
-**Exit criteria:** same API can use the local model or an approved external provider; provider failure is handled safely; no credentials are exposed to clients.
+**Exit criteria:** same API can use the local model or an approved external provider; provider failure is handled safely; no credentials are exposed to clients. Local laptop setup is documented for Windows, macOS and Linux.
 
 ## Phase 2 — Knowledge and memory
 - Add curated document ingestion with provenance and licence metadata.
