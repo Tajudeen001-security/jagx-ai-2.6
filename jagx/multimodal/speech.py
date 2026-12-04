@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .providers.base import ProviderError
+from ..providers.base import ProviderError
 
 
 _FORMATS = {
