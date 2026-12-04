@@ -32,7 +32,7 @@
 
 ## Phase 3 — Multimodal adapters
 - Image understanding, camera-frame contracts and OCR/document extraction (image, PDF, DOCX and XLSX).
-- Upload-based speech-to-text through a configured provider is implemented; live microphone streaming and text-to-speech remain pending.
+- Upload-based speech-to-text and user-triggered text-to-speech are implemented through configured providers; live microphone streaming and real-time voice conversations remain pending.
 - Live video understanding after bounded client capture and privacy controls.
 - Image generation through separately licensed providers/models.
 - Add modality-specific evaluation and abuse testing.
