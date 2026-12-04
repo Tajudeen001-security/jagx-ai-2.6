@@ -248,3 +248,17 @@ def test_office_parsers_reject_wrong_extension_malformed_and_oversized():
         load_xlsx_document("metrics.xlsx", b"not a zip file")
     with pytest.raises(ValueError, match="5 MiB"):
         load_docx_document("large.docx", b"x" * (OfficeDocument.MAX_BYTES + 1))
+
+def test_audio_input_accepts_supported_signatures_and_rejects_mismatch():
+    from jagx.multimodal import AudioInput
+
+    wav = AudioInput("voice.wav", b"RIFF0000WAVEaudio", "")
+    assert wav.content_type == "audio/wav"
+    webm = AudioInput("voice.webm", bytes.fromhex("1a45dfa3") + b"audio", "")
+    assert webm.content_type == "audio/webm"
+    with pytest.raises(ValueError, match="signature"):
+        AudioInput("voice.wav", b"not a wave file", "")
+    with pytest.raises(ValueError, match="supported audio formats"):
+        AudioInput("voice.exe", b"RIFF0000WAVE", "")
+    with pytest.raises(ValueError, match="10 MiB"):
+        AudioInput("large.wav", b"RIFF0000WAVE" + b"x" * (10 * 1024 * 1024), "")
