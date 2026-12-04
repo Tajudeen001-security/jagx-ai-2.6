@@ -1,4 +1,4 @@
-.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus
+.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -14,7 +14,8 @@ help:
 	@echo "  make install       install Python dependencies"
 	@echo "  make data          prepare a synthetic smoke-test corpus (offline)"
 	@echo "  make train         train the configured JagX model locally"
-	@echo "  make local-train CORPUS='data/*.txt'  train from your own local text files"\n\t@echo "  make train-laptop   train the 12M JagX laptop preset"
+	@echo "  make local-train CORPUS=...  train from your own local text files"
+	@echo "  make own-train CORPUS=... LANGUAGE=yo SOURCE=... LICENSE=...  full audited training"
 	@echo "  make eval          run the local JagX benchmark"
 	@echo "  make serve         start the inference server"
 	@echo "  make local-doctor  inspect laptop resources and local model files"
@@ -44,6 +45,11 @@ audit-corpus:
 
 validate-corpus:
 	$(PY) -m jagx.dataset_audit validate --manifest $(MANIFEST)
+
+own-train: audit-corpus validate-corpus
+	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)
+	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
+	$(PY) -m jagx.benchmark --adapter jagx
 
 eval:
 	$(PY) -m jagx.benchmark --adapter jagx
