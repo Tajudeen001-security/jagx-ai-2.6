@@ -195,7 +195,7 @@ The browser Documents tab supports DOCX and XLSX uploads. Office files are sent 
 Required server-side setting:
 - `JAGX_AUDIO_MODEL`: transcription model identifier supported by the configured provider.
 
-The existing `JAGX_PROVIDER_BASE_URL` and `JAGX_PROVIDER_API_KEY` are reused server-side. The browser never receives the provider credential. Audio uploads are limited to 10 MiB and support WAV, MP3, M4A, WebM, OGG and FLAC with extension/signature checks. Requests are authenticated with `X-JagX-API-Key`; optional `language` accepts a short language code (for example `en`, `yo`, `ha`, `ig`) and an optional transcription prompt is limited to 500 characters.
+The existing `JAGX_PROVIDER_BASE_URL` and `JAGX_PROVIDER_API_KEY` are reused server-side. The browser never receives the provider credential. Audio uploads are limited to 10 MiB and support WAV, MP3, M4A, WebM, OGG and FLAC with extension/signature checks. Requests are authenticated with `X-JagX-API-Key`; optional `language` accepts a short language code (for example `en`, `yo`, `ha`, `ig`) and an optional transcription prompt is limited to 500 characters. The browser offers Auto-detect, English, Yoruba, Hausa, Igbo and Nigerian Pidgin guidance. Pidgin is sent as a transcription prompt rather than a claimed standardized language code. Recognition quality, dialect coverage and language availability depend on the configured provider/model; validate with native speakers before launch and do not assume that selecting a language guarantees accurate transcription or matching text-to-speech pronunciation.
 
 Example:
 
@@ -211,7 +211,7 @@ X-JagX-API-Key: <individual-client-key>
 }
 ```
 
-The browser demo includes an Audio tab for selecting a recording and requesting transcription. This milestone is upload-based speech-to-text only: it does not activate the microphone, record in the background, provide live streaming transcription or synthesize speech. Browser/mobile recording must be an explicit user action with visible recording state and platform permission. Language availability and accuracy depend on the configured speech model; African-language quality must be measured with native-speaker-reviewed datasets before making quality claims.
+The browser demo includes an Audio tab for selecting a recording and requesting transcription, plus an explicit push-to-talk voice conversation. Language selection is passed to the transcription provider where supported; Nigerian Pidgin uses prompt guidance because provider language-code support varies. Microphone access is user-initiated and visible. This remains turn-based, not live streaming. Language availability and accuracy depend on the configured speech model; African-language quality must be measured with native-speaker-reviewed datasets before making quality claims.
 
 
 ## Text-to-speech (speech synthesis)
