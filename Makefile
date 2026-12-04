@@ -1,4 +1,4 @@
-.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train dev-web dev-python workstation-tools
+.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train dev-web dev-python workstation-tools
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -56,6 +56,9 @@ own-train: audit-corpus validate-corpus
 
 workstation-tools:
 	$(PY) -m jagx.workstation tools
+
+tool-registry:
+	$(PY) -m jagx.tool_registry tools.list
 
 game-godot:
 	$(PY) -m jagx.gamekit --workspace ./projects $(NAME)
