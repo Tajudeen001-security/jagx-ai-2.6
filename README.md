@@ -176,3 +176,13 @@ Then use `make local-chat` or `make local-serve`. For a larger from-scratch expe
 ## Local Developer Mode
 
 Create starter projects without internet access using `make dev-web NAME=my-site` or `make dev-python NAME=my-tool`. Inspect and read files safely with `python -m jagx.devkit --workspace projects tree` and `python -m jagx.devkit --workspace projects/my-site read index.html`. See [Developer Mode](docs/DEVELOPER_MODE.md). This is offline workspace tooling; the current nano model is not yet a reliable autonomous coding assistant.
+
+
+## Local workstation tools
+
+JagX can inspect installed local developer and creative tools with
+`make workstation-tools`. The first FFmpeg adapter supports approved video
+probing, trimming, conversion, audio extraction and resizing. HTTPS downloads
+require approval for the exact host and are limited to 100 MB by default.
+See [docs/WORKSTATION_TOOLS.md](docs/WORKSTATION_TOOLS.md). Arbitrary
+model-generated shell commands are not executed.
