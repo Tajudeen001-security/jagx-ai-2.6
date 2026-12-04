@@ -116,6 +116,13 @@ class OfficeRequest(BaseModel):
     max_tokens: int = Field(512, ge=1, le=1024)
 
 
+class AudioRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    audio_base64: str = Field(min_length=1, max_length=14_000_000)
+    language: str | None = Field(default=None, max_length=32)
+    prompt: str | None = Field(default=None, max_length=500)
+
+
 class VisionRequest(BaseModel):
     image_data_url: str = Field(min_length=40, max_length=7_000_000)
     prompt: str = Field("Describe the image accurately. Separate visible facts from uncertainty.", min_length=1, max_length=4000)
@@ -370,6 +377,45 @@ def intelligence_pdf_ocr(
         "user_id": user_id,
     }
 
+
+
+
+@app.post("/v1/intelligence/audio/transcriptions")
+def intelligence_audio_transcription(
+    req: AudioRequest,
+    x_jagx_api_key: str | None = Header(default=None, alias="X-JagX-API-Key"),
+) -> dict:
+    """Transcribe a bounded audio upload with the configured speech model."""
+    user_id = _authenticate_intelligence_key(x_jagx_api_key)
+    try:
+        from .multimodal import AudioInput, transcribe_audio
+        try:
+            raw_audio = base64.b64decode(req.audio_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("Audio payload must be valid base64") from exc
+        audio = AudioInput(req.filename, raw_audio, "")
+        base_url = os.environ.get("JAGX_PROVIDER_BASE_URL", "").strip()
+        api_key = os.environ.get("JAGX_PROVIDER_API_KEY", "").strip()
+        model = os.environ.get("JAGX_AUDIO_MODEL", "").strip()
+        if not (base_url and api_key and model):
+            raise HTTPException(503, "Hosted audio transcription model is not configured.")
+        result = transcribe_audio(
+            audio, base_url=base_url, api_key=api_key, model=model,
+            language=req.language, prompt=req.prompt,
+        )
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, "Audio transcription could not be completed.") from exc
+    return {
+        "filename": audio.filename,
+        "text": result,
+        "provider": "openai-compatible",
+        "model": model,
+        "user_id": user_id,
+    }
 
 
 @app.post("/v1/intelligence/office")
