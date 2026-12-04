@@ -57,6 +57,9 @@ own-train: audit-corpus validate-corpus
 workstation-tools:
 	$(PY) -m jagx.workstation tools
 
+game-godot:
+	$(PY) -m jagx.gamekit --workspace ./projects $(NAME)
+
 eval:
 	$(PY) -m jagx.benchmark --adapter jagx
 
