@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -37,8 +38,6 @@ def _require_local(request: Request) -> None:
     try:
         if not ipaddress.ip_address(host).is_loopback:
             raise HTTPException(403, "Workstation tools are available only from this computer.")
-        # Also validate Host and browser Origin to reduce DNS-rebinding and
-        # cross-site requests to a loopback service.
         host_header = request.headers.get("host", "")
         host_name = urlsplit("//" + host_header).hostname or ""
         if host_name not in {"localhost", "127.0.0.1", "::1"}:
@@ -87,8 +86,6 @@ def execute_proposal(req: ExecuteRequest, request: Request) -> dict:
         raise HTTPException(410, "Approval expired or was already used. Create a new proposal.")
     _, action, arguments = pending
     try:
-        # Revalidate the immutable server-stored arguments; the browser cannot
-        # substitute a different action or payload when confirming.
         result = tool_registry.execute(action, arguments, approved=True)
     except (ValueError, OSError, RuntimeError) as exc:
         raise HTTPException(422, str(exc)) from exc
