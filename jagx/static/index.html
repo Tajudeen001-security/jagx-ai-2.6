@@ -85,7 +85,16 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
  <div class="actions"><span class="hint" id="modeHint">Automatic routing selects a configured specialist when appropriate.</span><button class="primary" id="run" type="button">Send request</button></div>
  <section class="output" aria-live="polite"><h2>Response</h2><div class="answer" id="answer">Your result will appear here.</div><div class="sources" id="sources"></div><div class="hint" id="meta"></div></section>
 </section>
-<p class="note">The local 3.15M-parameter nano model is an experimental training baseline, not a frontier assistant. Hosted chat, web research, vision, OCR and audio transcription require the corresponding server-side provider settings. The API key field does not store your key.</p>
+
+<section style="margin:24px 0;padding:18px;border:1px solid var(--border,#444);border-radius:14px">
+ <h2>Local workstation tools</h2>
+ <p class="hint">Available only when this page is opened from JagX running on your own computer. Actions that change files, edit media or download files require a separate confirmation.</p>
+ <div class="field"><label for="localAction">Tool action</label><select id="localAction"><option value="tools.list">List installed tools</option><option value="workspace.tree">List workspace files</option><option value="workspace.read">Read a workspace file</option><option value="project.create">Create a website or Python project</option><option value="game.godot.create">Create a Godot game starter</option><option value="video.probe">Inspect a video</option><option value="video.trim">Trim a video</option><option value="video.convert">Convert a video</option><option value="video.extract_audio">Extract video audio</option><option value="video.resize">Resize a video</option><option value="internet.download">Download an approved file</option></select></div>
+ <div class="field"><label for="localArgs">Arguments (JSON)</label><textarea id="localArgs" rows="5" spellcheck="false">{}</textarea><p class="hint">Example for a website: {"root":"./projects","name":"my-site","template":"web"}</p></div>
+ <div class="row"><button class="secondary" id="localPropose" type="button">Prepare action</button><button class="primary" id="localApprove" type="button" disabled>Approve and run</button></div>
+ <div id="localToolStatus" class="answer" aria-live="polite">No local action prepared.</div>
+</section>
+\n<p class="note">The local 3.15M-parameter nano model is an experimental training baseline, not a frontier assistant. Hosted chat, web research, vision, OCR and audio transcription require the corresponding server-side provider settings. The API key field does not store your key.</p>
 </main>
 <script>
 const $=id=>document.getElementById(id);
