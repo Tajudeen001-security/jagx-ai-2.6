@@ -32,7 +32,7 @@
 
 ## Phase 3 — Multimodal adapters
 - Image understanding, camera-frame contracts and OCR/document extraction (image, PDF, DOCX and XLSX).
-- Upload-based speech-to-text and user-triggered text-to-speech are implemented through configured providers; live microphone streaming and real-time voice conversations remain pending.
+- Upload-based speech-to-text, user-triggered text-to-speech, and browser push-to-talk voice conversations are implemented through configured providers. The browser voice flow records up to 60 seconds per turn after explicit microphone permission, then transcribes, generates a conversational reply, and speaks it. Continuous streaming/full-duplex voice remains pending.
 - Live video understanding after bounded client capture and privacy controls.
 - Image generation through separately licensed providers/models.
 - Add modality-specific evaluation and abuse testing.
