@@ -237,4 +237,4 @@ X-JagX-API-Key: <individual-client-key>
 }
 ```
 
-The browser Audio tab includes a text input, voice identifier, output-format selector and audio player. Voice names and supported formats depend on the selected provider/model. This endpoint generates audio only when the user presses Generate speech; it does not access the microphone or play audio automatically. Provider usage may incur charges.
+The browser Audio tab includes a text input, voice identifier, output-format selector and audio player. Voice names and supported formats depend on the selected provider/model. This endpoint generates audio only when the user presses Generate speech. The same tab now offers a push-to-talk voice conversation: the browser asks for microphone permission, shows a recording state, stops after 60 seconds, sends the recording for transcription, requests a conversational chat reply, and synthesizes that reply for playback. The microphone is not opened until Start talking is pressed; tracks are stopped after capture. This is turn-based recording, not continuous streaming or a full-duplex low-latency voice session. Provider usage may incur charges.
