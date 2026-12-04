@@ -48,7 +48,7 @@ jagx/
 eval/
   jagx_eval_v1.json   fixed, versioned eval set
   results/            benchmark output (JSON, one file per run)
-tests/                24 tests: tokenizer, model, data, scoring, server
+tests/                Automated tests: tokenizer, model, data, scoring, server, local tools and more
 ```
 
 ### Model
