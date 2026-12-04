@@ -416,3 +416,41 @@ def test_office_api_rejects_unsupported_extension(client, monkeypatch):
         json={"filename": "macro.xlsm", "file_base64": "eA=="},
     )
     assert response.status_code == 422
+
+def test_audio_transcription_api_returns_transcript(client, monkeypatch):
+    import base64
+    from jagx import server
+
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    monkeypatch.setenv("JAGX_PROVIDER_BASE_URL", "https://speech.example/v1")
+    monkeypatch.setenv("JAGX_PROVIDER_API_KEY", "server-provider-secret")
+    monkeypatch.setenv("JAGX_AUDIO_MODEL", "whisper-test")
+    monkeypatch.setattr(server, "transcribe_audio", lambda audio, **kwargs: "Hello from Lagos.")
+    response = client.post(
+        "/v1/intelligence/audio/transcriptions",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={
+            "filename": "voice.wav",
+            "audio_base64": base64.b64encode(b"RIFF0000WAVEaudio").decode("ascii"),
+            "language": "en",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["text"] == "Hello from Lagos."
+    assert response.json()["model"] == "whisper-test"
+
+
+def test_audio_transcription_api_requires_auth_and_validates_format(client, monkeypatch):
+    import base64
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    denied = client.post(
+        "/v1/intelligence/audio/transcriptions",
+        json={"filename": "voice.wav", "audio_base64": base64.b64encode(b"RIFF0000WAVE").decode()},
+    )
+    assert denied.status_code == 401
+    invalid = client.post(
+        "/v1/intelligence/audio/transcriptions",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={"filename": "voice.wav", "audio_base64": base64.b64encode(b"not-audio").decode()},
+    )
+    assert invalid.status_code == 422
