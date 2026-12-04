@@ -186,3 +186,6 @@ probing, trimming, conversion, audio extraction and resizing. HTTPS downloads
 require approval for the exact host and are limited to 100 MB by default.
 See [docs/WORKSTATION_TOOLS.md](docs/WORKSTATION_TOOLS.md). Arbitrary
 model-generated shell commands are not executed.
+
+
+Create a basic offline Godot 4 game with `make game-godot NAME=african-adventure`. See [the workstation guide](docs/WORKSTATION_TOOLS.md).
