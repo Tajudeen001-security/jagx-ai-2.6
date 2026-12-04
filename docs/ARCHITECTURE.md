@@ -1,128 +1,103 @@
 # JagX Intelligence — System Architecture
 
-**Status:** Initial architecture baseline  
-**Repository:** `Tajudeen001-security/jagx-ai-2.6`  
-**Default integration target:** `main` (changes are prepared on `jagx-intelligence-foundation` first)
+**Product principle:** JagX-owned models are the default and independent core. Hosted providers are optional integrations, never a runtime requirement.
+**Repository:** `Tajudeen001-security/jagx-ai-2.6`
+**Development branch:** `jagx-intelligence-foundation`
 
 ## 1. Mission
 
-Evolve the existing JagX AI 2.6 training, evaluation and inference stack into a modular, multimodal African AI research platform. Build capability incrementally, measure it honestly, and retain the ability to replace individual models and services without rewriting the platform.
+Build JagX Intelligence as an independently trainable and locally runnable AI system by JagX and JRILICENSE. The long-term objective is to own the model architecture, tokenizer, training data pipeline, model weights, inference runtime, evaluation and multimodal capabilities.
 
-The project is a research and engineering programme. It must not claim frontier-level performance until independent, reproducible evaluations support that claim.
+The project must measure capability honestly. A small smoke-test model is not a general assistant, and no release may claim frontier-level performance without independent, reproducible evaluation.
 
-## 2. Architectural principles
+## 2. Non-negotiable core principles
 
-1. **Model independence:** local JagX checkpoints, licensed open-weight models and approved hosted model APIs are accessed through replaceable adapters.
-2. **Small, testable services:** keep orchestration, model adapters, memory, tools, evaluation and user interfaces separately testable.
-3. **Human authority:** agents receive least-privilege capabilities. They cannot grant themselves permissions or silently escalate access.
-4. **Data provenance:** record dataset source, licence, transformations, consent basis where applicable, and evaluation split.
-5. **Privacy by design:** minimize personal data, redact sensitive data before training, enforce retention/deletion rules, and never train on private user data by default.
-6. **Evidence before claims:** every model release includes a model card, data card, evaluation report and known-limitations list.
-7. **Safe physical integration:** robotics, vehicles and aerospace work begins in simulation and offline analysis. Real-world actuation requires independent safety controls and accountable human authorization.
-8. **Low-cost first:** use CPU services for orchestration and metadata; run GPU training/inference as scheduled jobs when resources are available.
+1. **JagX-owned core:** the default assistant uses JagX architecture, tokenizer, weights and inference code. It must not silently call another AI provider.
+2. **Offline-first:** after software dependencies, datasets and model files are installed, local training and supported inference must work without internet access.
+3. **No API-key requirement:** core training, checkpoint management, local chat and local evaluation must not require an API key, cloud account or hosted AI service.
+4. **Optional integrations are isolated:** web search, hosted providers and remote services may be offered as explicitly enabled add-ons. They must never be required for core operation and must be clearly identified when data leaves the device.
+5. **Reproducible training:** record model configuration, tokenizer, dataset provenance, licence, transformations, seed, hardware and evaluation results for every run.
+6. **Privacy by design:** do not train on private user conversations or files without explicit, informed permission. Support dataset inspection, exclusion and deletion.
+7. **Human authority:** agents use least-privilege tools; external writes, purchases, deployments and physical actions require explicit approval.
+8. **Evidence before claims:** every model release includes model card, data card, evaluation report and limitations.
+9. **Low-cost progression:** begin with laptop CPU training and small experiments; add GPU/distributed training when the dataset and model size justify it.
 
-## 3. Logical architecture
+## 3. Independent local architecture
 
 ```text
-Clients (web / mobile / desktop / API)
-                |
-        API + Authentication
-                |
-      Policy / Authority Engine
-                |
-      Central Orchestrator
-       /       |        \
-  Task plan  Memory   Evaluation
-       |
-     Model Gateway
-       |
-  +----+---------+------------------+
-  |              |                  |
-JagX local    Open-weight       Hosted compatible
-models        model runtime     provider adapters
-  |              |                  |
-  +--------------+------------------+
+Local desktop / laptop / mobile client
                  |
-          Specialist agents
-     research / coding / vision /
-     speech / education / science
+       JagX local application
                  |
-       Approved tools and data
-                 |
-       Audit log + observability
+      Local policy + orchestration
+          /       |        \
+    Local memory  Local tools  Local retrieval
+          \       |        /
+           JagX model runtime
+                  |
+       JagX tokenizer + weights
+                  |
+       JagX-owned training pipeline
+          /          |          \
+    Local datasets  Evaluation  Checkpoints
+
+Optional, separately enabled integrations:
+internet search / remote sync / hosted model adapters
 ```
 
-The diagram describes target boundaries, not all currently implemented components.
+The offline core must continue to function when every optional integration is disabled or unavailable.
 
 ## 4. Existing foundation to preserve
 
-The current repository already provides:
-- A small decoder-only transformer and tokenizer.
-- Synthetic data preparation and token-shard pipeline.
-- Training and checkpointing.
-- Evaluation adapters and benchmark CLI.
-- LoRA fine-tuning path for an open-weight base (not yet verified end-to-end).
-- FastAPI inference server and demo UI.
-- Unit tests and a CI workflow definition.
+The repository currently contains:
+- A decoder-only transformer implemented in `jagx/model.py`.
+- A pure-Python byte-level BPE tokenizer.
+- Local corpus preparation and uint16 token shards.
+- PyTorch training with AdamW, evaluation, checkpoint saving and resume support.
+- Local CLI and FastAPI inference routes.
+- Optional provider adapters, orchestration, policy, memory and multimodal interfaces.
 
-The current `jagx-nano-2.6m` checkpoint is a 3.15M-parameter smoke-test baseline trained on synthetic data. It is not a general-purpose assistant or frontier model.
+The included `jagx-nano-2.6m` checkpoint is approximately 3.15M parameters and was trained on synthetic smoke-test data. It proves that the engineering pipeline can run; it is not a useful general-purpose assistant.
 
-## 5. Target service boundaries
+## 5. Core service boundaries
 
-### Core inference
-Owns local checkpoint loading, tokenization, generation and health reporting. Keep the existing `jagx.model`, `jagx.train` and `jagx.tokenizer` responsibilities focused.
+### JagX model and inference
+Owns model definitions, checkpoint loading, tokenization, generation and local health reporting. Local chat must call this runtime directly.
 
-### Model gateway
-Provides one internal interface for multiple model backends. Each adapter declares capabilities, limits, provenance and whether requests leave JagX-controlled infrastructure. Provider credentials are server-side environment secrets only.
+### JagX training
+Owns tokenizer training, dataset preparation, pretraining, continued pretraining, fine-tuning, checkpoint/resume and experiment metadata. Training from scratch must not depend on a hosted model.
 
-### Orchestrator
-Classifies a request, creates a bounded plan, selects an approved capability, invokes tools through policy checks, and verifies the result. It must enforce time, token, tool-call and recursion budgets.
+### Local knowledge and memory
+Use local files and local storage by default. User memory is distinct from training data. No automatic ingestion of private conversations into training.
 
-### Memory and retrieval
-Separate short-lived task state from durable user memory and curated knowledge. Retrieval must enforce tenant/user access boundaries. Support export, correction and deletion. No implicit use of private conversations as training data.
+### Orchestration and tools
+Run local tools through explicit permissions, bounded execution and audit records. Internet tools are optional and disabled in offline mode.
 
-### Tool registry
-Tools are registered with schemas, scopes, timeouts and risk levels. Read-only tools are preferred. External writes, purchases, deployments, messages and physical actions require explicit approval.
+### Optional provider adapters
+Keep provider adapters behind an explicit opt-in boundary. They may support comparisons or temporary integrations, but they must not be the default model, a hidden fallback or a prerequisite for any core feature.
 
 ### Evaluation
-Version evaluation sets and record model hash, adapter, prompt template, decoding settings, hardware, date, dataset version and raw results. Never compare scores from incompatible test conditions.
+Version evaluation sets and record model hash, tokenizer, prompt template, decoding settings, hardware, dataset version and raw results. Compare only compatible runs.
 
-## 6. Suggested implementation layout
+## 6. Training and capability ladder
 
-The current `jagx/` package remains the core training/inference implementation. Add modules incrementally:
+1. Verify the end-to-end local tokenizer, data, train, checkpoint and inference pipeline.
+2. Build high-quality, licensed JagX-owned datasets, with strong African language and cultural coverage alongside broad general knowledge and reasoning.
+3. Train progressively larger JagX models from scratch as available hardware permits.
+4. Add continued pretraining and supervised fine-tuning using locally prepared datasets.
+5. Add preference optimization only after high-quality reviewed preference data exists.
+6. Build native JagX vision, speech, OCR and other modalities with local weights and runtimes; do not label remote provider calls as native local capabilities.
+7. Scale training across GPUs only when profiling shows that laptop-scale experiments are no longer sufficient.
 
-```text
-jagx/
-  providers/       # model adapter contracts and implementations
-  orchestration/   # bounded task planning and routing
-  policy/          # permissions, approvals and audit events
-  memory/          # retrieval interfaces and storage adapters
-  tools/            # allowlisted tool registry
-  evaluation/       # broader, versioned evaluation suites
-  multimodal/       # vision, audio and document adapters
-  robotics/         # simulation interfaces; no direct hardware control initially
-```
+A laptop can train small experiments and fine-tune suitably sized models. It cannot realistically train a competitive large language model from scratch. Larger capability requires substantially more clean tokens, compute, engineering and evaluation; that does not change the independence goal.
 
-Do not create empty placeholder packages until a tested use case needs them.
-
-## 7. Deployment topology
-
-- **API/control plane:** lightweight Python service.
-- **Inference workers:** separately deployable CPU or GPU processes.
-- **Training jobs:** reproducible, scheduled GPU workloads; not part of the always-on API.
-- **Metadata store:** PostgreSQL when durable shared state is required.
-- **Vector retrieval:** pgvector only after a measured retrieval use case exists.
-- **Object storage:** datasets and model artifacts with access controls, checksums and lifecycle policies.
-- **Observability:** structured logs, request IDs, metrics and error traces with secrets and personal data redacted.
-
-Avoid introducing multiple databases, queues or cloud vendors before there is a concrete need.
-
-## 8. Release gates
+## 7. Release gates
 
 A feature is not production-ready until:
+- It works with optional providers disabled if it is part of the offline core.
 - Tests cover normal, invalid and adversarial inputs.
-- Authorization is checked server-side.
-- Secrets and personal data are not logged.
-- Failure and timeout behavior is defined.
-- Documentation and operational limits are updated.
+- Permissions are checked locally and server-side where applicable.
+- No secrets or private data are logged.
+- Offline and network behavior are explicit.
+- Training data provenance and model limitations are documented.
 - A human reviewer approves high-impact capability changes.
