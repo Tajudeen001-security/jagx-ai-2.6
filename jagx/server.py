@@ -38,7 +38,11 @@ CHECKPOINT = os.environ.get("JAGX_CHECKPOINT", "runs/jagx-nano-2.6m/checkpoint.p
 TOKENIZER = os.environ.get("JAGX_TOKENIZER", "data/processed/tokenizer.json")
 DEVICE = os.environ.get("JAGX_DEVICE", "cpu")
 
-app = FastAPI(title="JagX AI 2.6", version="2.6.0")\n\n# Local workstation actions are disabled unless the loopback runner opts in.\nfrom .local_tools_api import router as local_tools_router\napp.include_router(local_tools_router)
+app = FastAPI(title="JagX AI 2.6", version="2.6.0")
+
+# Local workstation actions are disabled unless the loopback runner opts in.
+from .local_tools_api import router as local_tools_router
+app.include_router(local_tools_router)
 
 _state: dict = {}
 
