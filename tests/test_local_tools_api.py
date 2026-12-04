@@ -13,7 +13,7 @@ def client(monkeypatch):
     monkeypatch.setenv("JAGX_ENABLE_LOCAL_TOOLS", "1")
     app = FastAPI()
     app.include_router(router)
-    return TestClient(app, client=("127.0.0.1", 12345))
+    return TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345))
 
 
 def test_catalog_is_loopback_only(client):
