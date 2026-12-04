@@ -37,6 +37,17 @@ def _require_local(request: Request) -> None:
     try:
         if not ipaddress.ip_address(host).is_loopback:
             raise HTTPException(403, "Workstation tools are available only from this computer.")
+        # Also validate Host and browser Origin to reduce DNS-rebinding and
+        # cross-site requests to a loopback service.
+        host_header = request.headers.get("host", "")
+        host_name = urlsplit("//" + host_header).hostname or ""
+        if host_name not in {"localhost", "127.0.0.1", "::1"}:
+            raise HTTPException(403, "Invalid local host header.")
+        origin = request.headers.get("origin")
+        if origin:
+            origin_name = urlsplit(origin).hostname or ""
+            if origin_name not in {"localhost", "127.0.0.1", "::1"}:
+                raise HTTPException(403, "Cross-origin workstation requests are blocked.")
     except ValueError:
         raise HTTPException(403, "Could not verify a local client connection.")
 
