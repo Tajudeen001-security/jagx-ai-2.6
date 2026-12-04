@@ -1,4 +1,4 @@
-.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train
+.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train dev-web dev-python
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -20,7 +20,7 @@ help:
 	@echo "  make serve         start the inference server"
 	@echo "  make local-doctor  inspect laptop resources and local model files"
 	@echo "  make local-chat    start offline terminal chat"
-	@echo "  make local-serve   start loopback-only local browser server"
+	@echo "  make local-serve   start loopback-only local browser server"\n\t@echo "  make dev-web NAME=my-site  create offline website starter"\n\t@echo "  make dev-python NAME=my-tool  create offline Python starter"
 	@echo "  make test          run the test suite"
 	@echo "  make pipeline      synthetic data -> train -> eval"
 	@echo "  make clean         remove generated training artifacts"
