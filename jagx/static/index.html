@@ -65,7 +65,7 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
  </section>
  <section id="audioPanel" class="hidden">
   <div class="field"><label for="audioFile">Choose an audio recording</label><input id="audioFile" type="file" accept=".wav,.mp3,.m4a,.webm,.ogg,.flac,audio/*"><div class="hint">WAV, MP3, M4A, WebM, OGG or FLAC · maximum 10 MiB. Upload only recordings you have permission to process.</div></div>
-  <div class="field"><label for="audioLanguage">Language code (optional)</label><input id="audioLanguage" maxlength="32" placeholder="e.g. en, yo, ha, ig"></div>
+  <div class="field"><label for="audioLanguage">Spoken language</label><select id="audioLanguage"><option value="">Auto-detect</option><option value="en">English</option><option value="yo">Yoruba</option><option value="ha">Hausa</option><option value="ig">Igbo</option><option value="pidgin">Nigerian Pidgin (provider-guided)</option></select><div class="hint">Language recognition and spoken replies depend on your configured models. Nigerian Pidgin is sent as transcription guidance rather than a guaranteed language code.</div></div>
   <div class="field"><label for="speechText">Text to speak</label><textarea id="speechText" maxlength="4000" placeholder="Write or paste up to 4,000 characters for JagX to read aloud..."></textarea></div>
   <div class="grid">
    <div class="field"><label for="speechVoice">Voice identifier</label><input id="speechVoice" maxlength="64" value="alloy"></div>
@@ -155,6 +155,7 @@ $("audioFile").addEventListener("change",()=>{
  reader.onerror=()=>{$("answer").textContent="The audio file could not be read from this device.";};
  reader.readAsDataURL(file);
 });
+function selectedAudioLanguage(){const select=$("audioLanguage");const label=select.options[select.selectedIndex]?.textContent||"";const value=select.value;if(value==="pidgin")return {language:null,prompt:"The speaker may be using Nigerian Pidgin. Transcribe faithfully in the original wording; do not translate into Standard English unless asked."};return {language:value||null,prompt:null};}
 let speechObjectUrl="",voiceObjectUrl="",voiceRecorder=null,voiceStream=null,voiceChunks=[],voiceMime="",voiceTimer=null;
 function stopVoiceTracks(){if(voiceTimer)clearTimeout(voiceTimer);voiceTimer=null;if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null;}}
 $("voiceStart").addEventListener("click",async()=>{
@@ -182,7 +183,7 @@ $("voiceStart").addEventListener("click",async()=>{
     const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error("Could not read the recording."));reader.readAsDataURL(blob);});
     const audioBase64=dataUrl.split(",")[1]||"";
     const auth=headers();
-    const transcribed=await fetch("/v1/intelligence/audio/transcriptions",{method:"POST",headers:auth,body:JSON.stringify({filename:"jagx-voice."+ext,audio_base64:audioBase64,language:$("audioLanguage").value.trim()||null})});
+    const transcribed=await fetch("/v1/intelligence/audio/transcriptions",{method:"POST",headers:auth,body:JSON.stringify({filename:"jagx-voice."+ext,audio_base64:audioBase64,...selectedAudioLanguage()})});
     const transcriptData=await transcribed.json();if(!transcribed.ok)throw new Error(transcriptData.detail||"Speech transcription failed.");
     const transcript=(transcriptData.text||"").trim();if(!transcript)throw new Error("No speech was recognized. Please try again.");
     $("voiceTranscript").textContent=transcript;$("voiceState").textContent="Thinking…";
@@ -236,7 +237,7 @@ $("run").addEventListener("click",async()=>{
   }else if(mode==="audio"){
    if(!audioBase64)throw new Error("Choose an audio recording first.");
    endpoint="/v1/intelligence/audio/transcriptions";
-   body={filename:documentFilename,audio_base64:audioBase64,language:$("audioLanguage").value.trim()||null};
+   body={filename:documentFilename,audio_base64:audioBase64,...selectedAudioLanguage()};
   }else if(mode==="document"){
    const content=$("documentContent").value;
    if(officeBase64){
