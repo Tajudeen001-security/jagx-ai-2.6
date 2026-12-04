@@ -50,7 +50,7 @@ def propose(action: str, arguments: dict[str, Any]) -> dict:
         "video.resize": f"Resize {arguments['source']} into {arguments['output']}",
         "internet.download": f"Download from {arguments['url']} to {arguments['destination']}",
     }[action]
-    needs_approval = action.startswith(("video.", "internet.", "project.create", "game.godot.create"))
+    needs_approval = action.startswith(("video.", "internet.", "project.create", "game.godot.create", "workspace.read"))
     return {"status": "approval_required" if needs_approval else "ready",
             "action": action, "summary": summary, "arguments": arguments,
             "requires_user_approval": needs_approval,
