@@ -143,3 +143,43 @@ def test_openai_compatible_adapter_rejects_unsupported_image_url():
             prompt="Describe it",
             model="vision-test",
         )
+
+def test_audio_transcription_uses_configured_provider_and_returns_text():
+    from jagx.multimodal.audio import AudioInput, transcribe_audio
+
+    seen = {}
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers.get("Authorization")
+        body = request.read()
+        seen["multipart"] = body
+        return httpx.Response(200, json={"text": "Hello from Lagos."})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    audio = AudioInput("voice.wav", b"RIFF" + b"\x00\x00\x00\x00" + b"WAVE" + b"audio", "")
+    text = transcribe_audio(
+        audio, base_url="https://speech.example/v1", api_key="speech-secret",
+        model="whisper-test", language="en", client=client,
+    )
+    assert text == "Hello from Lagos."
+    assert seen["url"] == "https://speech.example/v1/audio/transcriptions"
+    assert seen["auth"] == "Bearer speech-secret"
+    assert b'name="model"' in seen["multipart"]
+    assert b"whisper-test" in seen["multipart"]
+    assert b"voice.wav" in seen["multipart"]
+    client.close()
+
+
+def test_audio_transcription_rejects_invalid_language_and_empty_provider_response():
+    from jagx.multimodal.audio import AudioInput, transcribe_audio
+    audio = AudioInput("voice.wav", b"RIFF0000WAVEaudio", "")
+    with pytest.raises(ValueError, match="language"):
+        transcribe_audio(audio, base_url="https://speech.example/v1", api_key="x",
+                         model="speech", language="english language")
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"text": " "})
+    ))
+    with pytest.raises(ProviderError):
+        transcribe_audio(audio, base_url="https://speech.example/v1", api_key="x",
+                         model="speech", client=client)
+    client.close()
