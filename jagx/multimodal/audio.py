@@ -101,5 +101,5 @@ def transcribe_audio(
             raise ValueError("transcription provider returned no text")
         return text.strip()
     except (httpx.HTTPError, ValueError, TypeError) as exc:
-        from .providers.base import ProviderError
+        from ..providers.base import ProviderError
         raise ProviderError(f"audio transcription request failed: {type(exc).__name__}") from exc
