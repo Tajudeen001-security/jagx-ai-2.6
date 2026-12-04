@@ -212,3 +212,29 @@ X-JagX-API-Key: <individual-client-key>
 ```
 
 The browser demo includes an Audio tab for selecting a recording and requesting transcription. This milestone is upload-based speech-to-text only: it does not activate the microphone, record in the background, provide live streaming transcription or synthesize speech. Browser/mobile recording must be an explicit user action with visible recording state and platform permission. Language availability and accuracy depend on the configured speech model; African-language quality must be measured with native-speaker-reviewed datasets before making quality claims.
+
+
+## Text-to-speech (speech synthesis)
+
+`POST /v1/intelligence/audio/speech` converts caller-supplied text into an audio response using the administrator-configured OpenAI-compatible `/audio/speech` endpoint.
+
+Required server-side setting:
+- `JAGX_TTS_MODEL`: speech synthesis model identifier supported by the configured provider.
+
+The existing `JAGX_PROVIDER_BASE_URL` and `JAGX_PROVIDER_API_KEY` are reused only on the server. The browser never receives the provider credential. Requests require `X-JagX-API-Key`, accept 1–4,000 text characters, a voice identifier up to 64 characters, and one of MP3, WAV, Opus, AAC or FLAC. Audio responses are streamed with a 10 MiB cap, returned as audio bytes, and marked `Cache-Control: no-store`. Remote provider endpoints must use HTTPS; HTTP is permitted only for localhost development. The adapter checks basic file signatures for MP3, WAV, Opus and FLAC responses.
+
+Example:
+
+```http
+POST /v1/intelligence/audio/speech
+Content-Type: application/json
+X-JagX-API-Key: <individual-client-key>
+
+{
+  "text": "Ẹ káàbọ̀ sí JagX Intelligence.",
+  "voice": "alloy",
+  "response_format": "mp3"
+}
+```
+
+The browser Audio tab includes a text input, voice identifier, output-format selector and audio player. Voice names and supported formats depend on the selected provider/model. This endpoint generates audio only when the user presses Generate speech; it does not access the microphone or play audio automatically. Provider usage may incur charges.
