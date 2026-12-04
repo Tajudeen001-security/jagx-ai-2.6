@@ -186,3 +186,29 @@ Limits: 5 MiB per upload; 16,000 extracted characters; DOCX package expansion up
 DOCX extraction includes paragraphs and tables. XLSX extraction includes worksheet cell values and formula strings. Formulas are preserved as text and are never evaluated; macros, embedded code and external links are not executed or followed. This is document text extraction, not a full-fidelity Office renderer: charts, images, layout, comments, tracked changes and some embedded objects may not be represented. Treat extracted content as untrusted input and verify important figures against the original workbook.
 
 The browser Documents tab supports DOCX and XLSX uploads. Office files are sent to the authenticated endpoint as base64 and are not written to the server filesystem or added to model training data.
+
+
+## Audio transcription (speech-to-text)
+
+`POST /v1/intelligence/audio/transcriptions` accepts a base64-encoded audio recording and sends it to the administrator-configured OpenAI-compatible transcription endpoint at `/audio/transcriptions`.
+
+Required server-side setting:
+- `JAGX_AUDIO_MODEL`: transcription model identifier supported by the configured provider.
+
+The existing `JAGX_PROVIDER_BASE_URL` and `JAGX_PROVIDER_API_KEY` are reused server-side. The browser never receives the provider credential. Audio uploads are limited to 10 MiB and support WAV, MP3, M4A, WebM, OGG and FLAC with extension/signature checks. Requests are authenticated with `X-JagX-API-Key`; optional `language` accepts a short language code (for example `en`, `yo`, `ha`, `ig`) and an optional transcription prompt is limited to 500 characters.
+
+Example:
+
+```http
+POST /v1/intelligence/audio/transcriptions
+Content-Type: application/json
+X-JagX-API-Key: <individual-client-key>
+
+{
+  "filename": "meeting.wav",
+  "audio_base64": "<base64-audio-bytes>",
+  "language": "en"
+}
+```
+
+The browser demo includes an Audio tab for selecting a recording and requesting transcription. This milestone is upload-based speech-to-text only: it does not activate the microphone, record in the background, provide live streaming transcription or synthesize speech. Browser/mobile recording must be an explicit user action with visible recording state and platform permission. Language availability and accuracy depend on the configured speech model; African-language quality must be measured with native-speaker-reviewed datasets before making quality claims.
