@@ -454,3 +454,43 @@ def test_audio_transcription_api_requires_auth_and_validates_format(client, monk
         json={"filename": "voice.wav", "audio_base64": base64.b64encode(b"not-audio").decode()},
     )
     assert invalid.status_code == 422
+
+
+def test_text_to_speech_api_returns_audio_bytes(client, monkeypatch):
+    from jagx.multimodal import speech
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    monkeypatch.setenv("JAGX_PROVIDER_BASE_URL", "https://speech.example/v1")
+    monkeypatch.setenv("JAGX_PROVIDER_API_KEY", "server-secret")
+    monkeypatch.setenv("JAGX_TTS_MODEL", "tts-test")
+    monkeypatch.setattr(speech, "synthesize_speech", lambda text, **kwargs: (b"ID3audio", "audio/mpeg"))
+    response = client.post(
+        "/v1/intelligence/audio/speech",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={"text": "Hello from JagX.", "voice": "alloy", "response_format": "mp3"},
+    )
+    assert response.status_code == 200
+    assert response.content == b"ID3audio"
+    assert response.headers["content-type"].startswith("audio/mpeg")
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_text_to_speech_api_requires_auth_and_server_configuration(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    denied = client.post("/v1/intelligence/audio/speech", json={"text": "Hello"})
+    assert denied.status_code == 401
+    configured = client.post(
+        "/v1/intelligence/audio/speech",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={"text": "Hello"},
+    )
+    assert configured.status_code == 503
+
+
+def test_text_to_speech_api_validates_payload(client, monkeypatch):
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "correct-secret")
+    response = client.post(
+        "/v1/intelligence/audio/speech",
+        headers={"X-JagX-API-Key": "correct-secret"},
+        json={"text": "Hello", "response_format": "exe"},
+    )
+    assert response.status_code == 422
