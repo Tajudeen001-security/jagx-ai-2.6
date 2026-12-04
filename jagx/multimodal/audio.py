@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import PurePath
+from urllib.parse import urlparse
 
 import httpx
 
@@ -70,6 +71,10 @@ def transcribe_audio(
         raise ValueError("language must be a short language code such as en or yo")
     if prompt is not None and len(prompt) > 500:
         raise ValueError("transcription prompt must be at most 500 characters")
+    parsed = urlparse(base_url)
+    local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    if (parsed.scheme != "https" and not local_http) or not parsed.netloc:
+        raise ValueError("audio provider endpoint must use HTTPS (HTTP is allowed only for localhost)")
     url = base_url.rstrip("/") + "/audio/transcriptions"
     data = {"model": model}
     if language:
