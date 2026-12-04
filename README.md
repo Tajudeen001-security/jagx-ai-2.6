@@ -17,7 +17,9 @@ training) is in the repo and documented. See
 ```bash
 make install     # pinned deps
 make pipeline    # data -> train -> eval, end to end
-make serve       # http://localhost:8000  (demo UI at /)\npython -m jagx.local --doctor  # inspect your laptop\npython -m jagx.local --chat    # offline local terminal chat
+make serve       # http://localhost:8000  (demo UI at /)
+python -m jagx.local --doctor  # inspect your laptop
+python -m jagx.local --chat    # offline local terminal chat
 ```
 
 Or step by step:
@@ -149,7 +151,12 @@ Project documents:
 - [Initial repository audit](docs/REPO_AUDIT.md)
 
 The current nano checkpoint is an experimental smoke-test model, not a frontier assistant. New model capability claims must be supported by versioned, reproducible evaluations. Existing training and inference functionality is preserved while the platform evolves.
-\n\n## Run locally on your laptop\n\nJagX includes a loopback-only local runner for Windows, macOS and Linux. Follow [the local installation guide](docs/LOCAL_INSTALL.md) to install dependencies, prepare the local checkpoint, run the hardware check, start offline terminal chat or launch the local browser server. Hosted intelligence and web research remain optional remote features. The included nano checkpoint is a smoke-test model, not a capable general assistant.\n
+
+
+## Run locally on your laptop
+
+JagX includes a loopback-only local runner for Windows, macOS and Linux. Follow [the local installation guide](docs/LOCAL_INSTALL.md) to install dependencies, prepare the local checkpoint, run the hardware check, start offline terminal chat or launch the local browser server. Hosted intelligence and web research remain optional remote features. The included nano checkpoint is a smoke-test model, not a capable general assistant.
+
 
 ## Independent JagX model — local-first
 
