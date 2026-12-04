@@ -79,6 +79,7 @@ def main() -> None:
         if not report["checkpoint_exists"] or not report["tokenizer_exists"]:
             raise SystemExit("Local model files missing. Run the setup commands in docs/LOCAL_INSTALL.md.")
         import uvicorn
+        os.environ["JAGX_ENABLE_LOCAL_TOOLS"] = "1"
         print(f"Starting local JagX server at http://{args.host}:{args.port}")
         uvicorn.run("jagx.server:app", host=args.host, port=args.port, reload=False)
     else:
