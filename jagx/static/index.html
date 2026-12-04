@@ -94,7 +94,8 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
  <div class="row"><button class="secondary" id="localPropose" type="button">Prepare action</button><button class="primary" id="localApprove" type="button" disabled>Approve and run</button></div>
  <div id="localToolStatus" class="answer" aria-live="polite">No local action prepared.</div>
 </section>
-\n<p class="note">The local 3.15M-parameter nano model is an experimental training baseline, not a frontier assistant. Hosted chat, web research, vision, OCR and audio transcription require the corresponding server-side provider settings. The API key field does not store your key.</p>
+
+<p class="note">The local 3.15M-parameter nano model is an experimental training baseline, not a frontier assistant. Hosted chat, web research, vision, OCR and audio transcription require the corresponding server-side provider settings. The API key field does not store your key.</p>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -281,6 +282,31 @@ $("run").addEventListener("click",async()=>{
  finally{btn.disabled=false;}
 });
 $("answer").addEventListener("DOMSubtreeModified",()=>{$("answer").classList.remove("error");});
+
+let localApprovalToken="";
+$("localPropose")?.addEventListener("click",async()=>{
+ const button=$("localPropose");button.disabled=true;$("localApprove").disabled=true;localApprovalToken="";
+ try{
+  const argumentsValue=JSON.parse($("localArgs").value||"{}");
+  const response=await fetch("/v1/local-tools/proposals",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:$("localAction").value,arguments:argumentsValue})});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"Local tools are unavailable. Start JagX with its local runner.");
+  localApprovalToken=data.approval_token;
+  $("localToolStatus").textContent=(data.summary||("Prepared "+$("localAction").value))+"\n"+(data.requires_user_approval?"Approval required. Review the action and arguments before continuing.":"Ready to run.");
+  $("localApprove").disabled=false;
+ }catch(error){$("localToolStatus").textContent=error.message;}
+ finally{button.disabled=false;}
+});
+$("localApprove")?.addEventListener("click",async()=>{
+ if(!localApprovalToken)return;
+ const button=$("localApprove");button.disabled=true;
+ try{
+  const response=await fetch("/v1/local-tools/execute",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approval_token:localApprovalToken})});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"The local action failed.");
+  localApprovalToken="";$("localToolStatus").textContent=JSON.stringify(data,null,2);
+ }catch(error){$("localToolStatus").textContent=error.message;}
+ finally{button.disabled=true;}
+});
+
 checkApi();
 </script>
 </body>
