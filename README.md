@@ -171,3 +171,8 @@ make local-train CORPUS="data/my_corpus.txt data/yoruba_corpus.txt"
 Then use `make local-chat` or `make local-serve`. For a larger from-scratch experiment, run `python -m jagx.prepare --source file --input data/corpus.txt --out data/jagx_corpus` followed by `make train-laptop DATA_DIR=data/jagx_corpus`. See the [training ladder](docs/TRAINING_LADDER.md), [independent local model plan](docs/OWN_MODEL_LOCAL_FIRST.md) and [laptop guide](docs/LOCAL_INSTALL.md).
 
 **Important:** the included nano model is only a pipeline test. Real JagX capability requires large, carefully curated and legally usable datasets, larger model configurations, substantial compute and rigorous evaluations. The goal is independence; the current checkpoint is not yet the finished assistant.
+
+
+## Local Developer Mode
+
+Create starter projects without internet access using `make dev-web NAME=my-site` or `make dev-python NAME=my-tool`. Inspect and read files safely with `python -m jagx.devkit --workspace projects tree` and `python -m jagx.devkit --workspace projects/my-site read index.html`. See [Developer Mode](docs/DEVELOPER_MODE.md). This is offline workspace tooling; the current nano model is not yet a reliable autonomous coding assistant.
