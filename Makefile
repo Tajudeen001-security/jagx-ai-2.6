@@ -1,9 +1,13 @@
-.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop
+.PHONY: help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus
 
 PY ?= python3
 CONFIG ?= configs/nano.json
 DATA_DIR ?= data/processed
 CORPUS ?=
+LANGUAGE ?=
+SOURCE ?=
+LICENSE ?=
+MANIFEST ?= data/manifest.json
 
 help:
 	@echo "JagX Intelligence — local-first training and inference"
@@ -33,6 +37,13 @@ local-train:
 	@if [ -z "$(CORPUS)" ]; then echo "Usage: make local-train CORPUS='path/to/file.txt [more.txt]'"; exit 2; fi
 	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)
 	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
+
+audit-corpus:
+	@if [ -z "$(CORPUS)" ] || [ -z "$(LANGUAGE)" ] || [ -z "$(SOURCE)" ] || [ -z "$(LICENSE)" ]; then echo "Set CORPUS, LANGUAGE, SOURCE, and LICENSE"; exit 2; fi
+	$(PY) -m jagx.dataset_audit create --input $(CORPUS) --language "$(LANGUAGE)" --source "$(SOURCE)" --license "$(LICENSE)" --out $(MANIFEST)
+
+validate-corpus:
+	$(PY) -m jagx.dataset_audit validate --manifest $(MANIFEST)
 
 eval:
 	$(PY) -m jagx.benchmark --adapter jagx
