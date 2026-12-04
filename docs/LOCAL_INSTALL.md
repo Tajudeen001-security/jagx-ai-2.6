@@ -1,6 +1,6 @@
-# Run JagX Intelligence locally on a laptop
+# Run and train JagX Intelligence locally
 
-JagX can run its included nano model on the same computer as the user. The local server binds to loopback (127.0.0.1) by default and does not need a JagX account, hosted API key or internet connection after dependencies and model files are present.
+The JagX-owned training and inference core runs on your own computer. It does not require an AI provider API key, cloud AI account or internet connection once Python dependencies and your local datasets are available.
 
 ## Supported desktop systems
 
@@ -8,74 +8,94 @@ JagX can run its included nano model on the same computer as the user. The local
 - macOS (Apple Silicon or Intel; CPU mode)
 - Linux (64-bit)
 
-Python 3.11 is the recommended starting point. Use a terminal in the cloned repository.
+Python 3.11 is recommended. Use a terminal in the cloned repository.
 
-## 1. Install
+## 1. Install software once
 
 ### Windows PowerShell
 
-\`\`\`powershell
+```powershell
 py -3.11 -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-\`\`\`
-
-If PowerShell blocks activation, use .venv\Scripts\python.exe directly.
+```
 
 ### macOS / Linux
 
-\`\`\`bash
+```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-\`\`\`
+```
 
-PyTorch wheels differ by operating system and hardware. If the pinned PyTorch wheel is unavailable for your machine, install a compatible official PyTorch build first, then install the remaining project requirements. GPU acceleration is optional; the local baseline runs on CPU.
+PyTorch wheels vary by OS and hardware. If the pinned wheel is unavailable, install a compatible official PyTorch build first, then install the remaining requirements. GPU acceleration is optional; CPU mode is supported.
 
 ## 2. Check the laptop
 
-\`\`\`bash
+```bash
 python -m jagx.local --doctor
-\`\`\`
+```
 
-The check reports operating system, CPU threads, available memory, free disk, and whether the local checkpoint/tokenizer exist. Memory guidance is only a rough estimate; actual model fit depends on runtime, context length, GPU memory and other applications.
+This reports operating system, CPU threads, available memory, free disk and whether local model files exist. Hardware guidance is approximate; model size, context length, memory use and GPU/VRAM all matter.
 
-## 3. Prepare the included local baseline
+## 3. Train JagX locally
 
-This creates a small synthetic training set and trains the repository's nano model. It is a reproducible smoke-test, not a useful general-purpose assistant.
+### A. Verify the complete pipeline
 
-\`\`\`bash
-python -m jagx.prepare --source synthetic --out data/processed
+This creates a small synthetic smoke-test corpus, trains the included nano configuration and evaluates the result:
+
+```bash
+make pipeline
+```
+
+This is a technical test only. The tiny model is not a capable general assistant.
+
+### B. Train on your own local text
+
+Put text files you have the rights to use into a local folder. For example:
+
+```bash
+make local-train CORPUS="data/my_corpus.txt data/yoruba_corpus.txt data/hausa_corpus.txt"
+```
+
+The command learns a tokenizer from those files, creates local training/validation shards and trains the JagX model using the selected config. It does not upload your corpus. You can choose another training config with `CONFIG=...` and another output data directory with `DATA_DIR=...`.
+
+You can also run each step separately:
+
+```bash
+python -m jagx.prepare --source file --input data/my_corpus.txt --out data/processed
 python -m jagx.train --config configs/nano.json --data-dir data/processed
-\`\`\`
+```
 
-Training can take time on a laptop. The generated checkpoint and tokenizer stay in the local repository and are ignored by Git.
+Use only datasets you are legally allowed to use. Keep personal/private records out unless you have explicit permission and have handled consent, privacy and sensitive information appropriately. Dataset quality matters more than simply collecting a large amount of text.
 
-## 4. Use it
+## 4. Run your trained model
 
 Interactive terminal:
 
-\`\`\`bash
-python -m jagx.local --chat
-\`\`\`
+```bash
+make local-chat
+```
 
 Local browser/API:
 
-\`\`\`bash
-python -m jagx.local --serve
-\`\`\`
+```bash
+make local-serve
+```
 
-Open http://127.0.0.1:8000 in a browser on the same laptop. Stop the server with Ctrl+C. The server command refuses non-loopback host addresses so this development service is not accidentally exposed to a network.
+Open http://127.0.0.1:8000 on the same computer. Stop with Ctrl+C. The local runner binds only to loopback and refuses public/LAN binding.
 
-## Privacy and offline behavior
+## 5. Offline boundary
 
-- The local nano chat and local inference server run on-device.
-- The local server's legacy completion/chat routes use the local checkpoint.
-- Hosted intelligence, web research, hosted vision, transcription and speech endpoints require configured remote services and are not offline features.
-- Do not expose the development server to public networks. A production desktop app needs its own installer, signed updates, hardened local authentication and security review.
+- Local training, tokenization, checkpointing, evaluation and supported local text inference use JagX code and local files.
+- No provider API key is required for those core tasks.
+- Optional web search, remote provider adapters and hosted multimodal endpoints are separate integrations. They are not offline capabilities and must not be silently used as fallbacks.
+- Once dependencies and datasets are installed, disconnecting from the internet should not stop the core local workflow.
 
-## Hardware and model reality
+## 6. What this does not mean yet
 
-The included jagx-nano-2.6m is approximately 3.15 million parameters and was trained on a small synthetic smoke-test corpus. It demonstrates that the pipeline runs; it is not a capable general assistant. The hardware checker does not promise that arbitrary downloaded models will fit. Quantized open-weight models, GPU acceleration and one-click native installers are separate future milestones.
+The current approximately 3.15M-parameter nano checkpoint was trained on synthetic smoke-test data. It demonstrates that the pipeline runs; it does not provide broad knowledge, robust reasoning or production assistant quality. Training a competitive large model from scratch requires much larger legally usable datasets, larger configurations, significant GPU compute, careful data engineering and rigorous evaluations. A laptop is suitable for small experiments and incremental training, not frontier-scale pretraining.
+
+Native local vision, speech and other modalities require their own JagX model weights and local runtimes. A feature that currently calls a remote provider must not be advertised as fully local until that replacement is implemented and tested.
