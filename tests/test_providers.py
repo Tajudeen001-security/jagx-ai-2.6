@@ -183,3 +183,13 @@ def test_audio_transcription_rejects_invalid_language_and_empty_provider_respons
         transcribe_audio(audio, base_url="https://speech.example/v1", api_key="x",
                          model="speech", client=client)
     client.close()
+
+
+def test_audio_transcription_rejects_insecure_remote_provider_url():
+    from jagx.multimodal.audio import AudioInput, transcribe_audio
+    audio = AudioInput("voice.wav", b"RIFF0000WAVEaudio", "")
+    with pytest.raises(ValueError, match="HTTPS"):
+        transcribe_audio(
+            audio, base_url="http://provider.example/v1",
+            api_key="secret", model="speech-model",
+        )
