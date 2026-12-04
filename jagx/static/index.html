@@ -66,6 +66,13 @@ input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height
  <section id="audioPanel" class="hidden">
   <div class="field"><label for="audioFile">Choose an audio recording</label><input id="audioFile" type="file" accept=".wav,.mp3,.m4a,.webm,.ogg,.flac,audio/*"><div class="hint">WAV, MP3, M4A, WebM, OGG or FLAC · maximum 10 MiB. Upload only recordings you have permission to process.</div></div>
   <div class="field"><label for="audioLanguage">Language code (optional)</label><input id="audioLanguage" maxlength="32" placeholder="e.g. en, yo, ha, ig"></div>
+  <div class="field"><label for="speechText">Text to speak</label><textarea id="speechText" maxlength="4000" placeholder="Write or paste up to 4,000 characters for JagX to read aloud..."></textarea></div>
+  <div class="grid">
+   <div class="field"><label for="speechVoice">Voice identifier</label><input id="speechVoice" maxlength="64" value="alloy"></div>
+   <div class="field"><label for="speechFormat">Audio format</label><select id="speechFormat"><option value="mp3">MP3</option><option value="wav">WAV</option><option value="opus">Opus</option><option value="aac">AAC</option><option value="flac">FLAC</option></select></div>
+  </div>
+  <div class="row"><button class="secondary" id="speak" type="button">Generate speech</button><span class="hint">Uses the configured server-side voice model; generated audio is not stored.</span></div>
+  <audio id="speechPlayer" class="preview hidden" controls></audio>
  </section>
  <div class="actions"><span class="hint" id="modeHint">Automatic routing selects a configured specialist when appropriate.</span><button class="primary" id="run" type="button">Send request</button></div>
  <section class="output" aria-live="polite"><h2>Response</h2><div class="answer" id="answer">Your result will appear here.</div><div class="sources" id="sources"></div><div class="hint" id="meta"></div></section>
@@ -139,6 +146,23 @@ $("audioFile").addEventListener("change",()=>{
  reader.onload=()=>{audioBase64=String(reader.result).split(",")[1]||"";documentFilename=file.name;$("answer").textContent="Audio selected. Press Transcribe audio to send it to the configured speech model.";};
  reader.onerror=()=>{$("answer").textContent="The audio file could not be read from this device.";};
  reader.readAsDataURL(file);
+});
+let speechObjectUrl="";
+$("speak").addEventListener("click",async()=>{
+ const button=$("speak");button.disabled=true;$("answer").textContent="Generating speech…";
+ try{
+  const text=$("speechText").value.trim();if(!text)throw new Error("Enter text to speak first.");
+  const response=await fetch("/v1/intelligence/audio/speech",{
+   method:"POST",headers:headers(),
+   body:JSON.stringify({text,voice:$("speechVoice").value.trim()||"alloy",response_format:$("speechFormat").value})
+  });
+  if(!response.ok){let detail="Speech synthesis could not be completed.";try{const error=await response.json();detail=error.detail||detail;}catch{}throw new Error(detail);}
+  const blob=await response.blob();if(!blob.size)throw new Error("The speech provider returned an empty audio file.");
+  if(speechObjectUrl)URL.revokeObjectURL(speechObjectUrl);
+  speechObjectUrl=URL.createObjectURL(blob);$("speechPlayer").src=speechObjectUrl;
+  $("speechPlayer").classList.remove("hidden");$("answer").textContent="Speech generated. Use the audio player below to listen.";
+ }catch(error){$("answer").textContent=error.message;$("answer").classList.add("error");}
+ finally{button.disabled=false;}
 });
 $("check").addEventListener("click",checkApi);
 $("run").addEventListener("click",async()=>{
