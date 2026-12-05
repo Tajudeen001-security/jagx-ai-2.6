@@ -72,3 +72,25 @@ def test_seq_len_guard():
     except ValueError:
         return
     raise AssertionError("expected ValueError for over-long sequence")
+
+
+def test_generate_does_not_stop_before_minimum_tokens(monkeypatch):
+    cfg = tiny_cfg()
+    model = JagXModel(cfg).eval()
+    eos_id = 3
+
+    def prefer_eos(self, idx, targets=None, cos=None, sin=None):
+        logits = torch.zeros(idx.size(0), idx.size(1), cfg.vocab_size)
+        logits[:, :, eos_id] = 10.0
+        logits[:, :, 7] = 9.0
+        return logits, None
+
+    monkeypatch.setattr(model, "forward", prefer_eos.__get__(model, JagXModel))
+    prompt = torch.tensor([[1, 2]], dtype=torch.long)
+    output = model.generate(
+        prompt, max_new_tokens=3, temperature=0.0, top_k=None,
+        eos_id=eos_id, min_new_tokens=2,
+    )
+    generated = output[0, prompt.size(1):].tolist()
+    assert generated[:2] == [7, 7]
+    assert generated[2] == eos_id

@@ -170,15 +170,22 @@ class JagXModel(nn.Module):
         temperature: float = 0.8,
         top_k: int | None = 40,
         eos_id: int | None = None,
+        min_new_tokens: int = 1,
     ) -> torch.Tensor:
         self.eval()
         cos, sin = build_rope_cache(
             self.cfg.max_seq_len, self.cfg.d_model // self.cfg.n_heads, idx.device
         )
-        for _ in range(max_new_tokens):
+        if min_new_tokens < 0 or min_new_tokens > max_new_tokens:
+            raise ValueError("min_new_tokens must be between 0 and max_new_tokens")
+        for step in range(max_new_tokens):
             ctx = idx[:, -self.cfg.max_seq_len :]
             logits, _ = self(ctx, cos=cos, sin=sin)
             logits = logits[:, -1, :].float()
+            # Do not let a poorly trained checkpoint terminate before it has
+            # had a chance to emit visible text.
+            if eos_id is not None and step < min_new_tokens:
+                logits[:, eos_id] = float("-inf")
             if temperature <= 0:
                 next_id = logits.argmax(dim=-1, keepdim=True)
             else:

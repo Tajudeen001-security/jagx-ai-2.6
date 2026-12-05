@@ -18,6 +18,8 @@ training) is in the repo and documented. See
 make install     # pinned deps
 make pipeline    # data -> train -> eval, end to end
 make serve       # http://localhost:8000  (demo UI at /)
+python -m jagx.local --doctor  # inspect your laptop
+python -m jagx.local --chat    # offline local terminal chat
 ```
 
 Or step by step:
@@ -48,7 +50,7 @@ jagx/
 eval/
   jagx_eval_v1.json   fixed, versioned eval set
   results/            benchmark output (JSON, one file per run)
-tests/                24 tests: tokenizer, model, data, scoring, server
+tests/                Automated tests: tokenizer, model, data, scoring, server, local tools and more
 ```
 
 ### Model
@@ -136,3 +138,61 @@ smoke eval on every push.
 ## License
 
 MIT — see [`LICENSE`](LICENSE). Copyright (c) 2026 JagX / JRILICENSE.
+
+
+## JagX Intelligence direction
+
+JagX AI 2.6 is the foundation repository for the broader **JagX Intelligence** initiative. The existing nano model and training stack remain the reproducible baseline while new capabilities are introduced incrementally through modular interfaces.
+
+Project documents:
+- [System architecture](docs/ARCHITECTURE.md)
+- [Engineering roadmap](docs/ROADMAP.md)
+- [Safety, data and governance](docs/SAFETY_AND_GOVERNANCE.md)
+- [Initial repository audit](docs/REPO_AUDIT.md)
+
+The current nano checkpoint is an experimental smoke-test model, not a frontier assistant. New model capability claims must be supported by versioned, reproducible evaluations. Existing training and inference functionality is preserved while the platform evolves.
+
+
+## Run locally on your laptop
+
+JagX includes a loopback-only local runner for Windows, macOS and Linux. Follow [the local installation guide](docs/LOCAL_INSTALL.md) to install dependencies, prepare the local checkpoint, run the hardware check, start offline terminal chat or launch the local browser server. Hosted intelligence and web research remain optional remote features. The included nano checkpoint is a smoke-test model, not a capable general assistant.
+
+
+## Independent JagX model — local-first
+
+JagX's core training and inference path is designed to run on your own computer without an AI provider API key. The model architecture, tokenizer, training loop, weights and local inference runtime are part of this repository. Provider integrations and internet research are optional add-ons; they are not the source of the core model's intelligence.
+
+Train the smoke-test corpus locally:
+
+```bash
+make install
+make pipeline
+```
+
+Train from text files already on your computer:
+
+```bash
+make local-train CORPUS="data/my_corpus.txt data/yoruba_corpus.txt"
+```
+
+Then use `make local-chat` or `make local-serve`. For a larger from-scratch experiment, run `python -m jagx.prepare --source file --input data/corpus.txt --out data/jagx_corpus` followed by `make train-laptop DATA_DIR=data/jagx_corpus`. See the [training ladder](docs/TRAINING_LADDER.md), [independent local model plan](docs/OWN_MODEL_LOCAL_FIRST.md) and [laptop guide](docs/LOCAL_INSTALL.md).
+
+**Important:** the included nano model is only a pipeline test. Real JagX capability requires large, carefully curated and legally usable datasets, larger model configurations, substantial compute and rigorous evaluations. The goal is independence; the current checkpoint is not yet the finished assistant.
+
+
+## Local Developer Mode
+
+Create starter projects without internet access using `make dev-web NAME=my-site` or `make dev-python NAME=my-tool`. Inspect and read files safely with `python -m jagx.devkit --workspace projects tree` and `python -m jagx.devkit --workspace projects/my-site read index.html`. See [Developer Mode](docs/DEVELOPER_MODE.md). This is offline workspace tooling; the current nano model is not yet a reliable autonomous coding assistant.
+
+
+## Local workstation tools
+
+JagX can inspect installed local developer and creative tools with
+`make workstation-tools`. The first FFmpeg adapter supports approved video
+probing, trimming, conversion, audio extraction and resizing. HTTPS downloads
+require approval for the exact host and are limited to 100 MB by default.
+See [docs/WORKSTATION_TOOLS.md](docs/WORKSTATION_TOOLS.md). Arbitrary
+model-generated shell commands are not executed.
+
+
+Create a basic offline Godot 4 game with `make game-godot NAME=african-adventure`. See [the workstation guide](docs/WORKSTATION_TOOLS.md).

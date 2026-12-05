@@ -36,7 +36,7 @@ def main() -> None:
     ap.add_argument("--checkpoint", default="runs/jagx-nano-2.6m/checkpoint.pt")
     ap.add_argument("--tokenizer", default="data/processed/tokenizer.json")
     ap.add_argument("--max-new-tokens", type=int, default=64)
-    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--temperature", type=float, default=0.8)
     ap.add_argument("--interactive", action="store_true")
     args = ap.parse_args()
 
@@ -53,8 +53,10 @@ def main() -> None:
         out = model.generate(
             idx, max_new_tokens=args.max_new_tokens,
             temperature=args.temperature, eos_id=tok.eos_id,
+            min_new_tokens=2,
         )
-        return tok.decode(out[0, len(ids):].tolist())
+        answer = tok.decode(out[0, len(ids):].tolist()).strip()
+        return answer or "[JagX] The model produced no readable text. This checkpoint needs better training data and further training."
 
     if args.interactive:
         print("JagX AI 2.6 — type a prompt, Ctrl-D to exit.")
