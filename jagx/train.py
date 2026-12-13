@@ -99,8 +99,17 @@ def train(
             f"model vocabulary ({mcfg.vocab_size}). Rebuild the corpus tokenizer "
             "with the exact model vocab_size before training."
         )
-    if train_ids.size == 0 or val_ids.size == 0:
-        raise RuntimeError("Training and validation token shards must both be non-empty.")
+    if train_ids.size <= mcfg.max_seq_len + 1 or val_ids.size <= mcfg.max_seq_len + 1:
+        raise RuntimeError(
+            f"Training and validation shards must each contain more than "
+            f"{mcfg.max_seq_len + 1} tokens before model allocation."
+        )
+    if train_ids.size < tcfg.min_train_tokens:
+        raise RuntimeError(
+            f"Insufficient training tokens: {train_ids.size:,} available; "
+            f"this configuration requires at least {tcfg.min_train_tokens:,}. "
+            "Expand the audited corpus before starting pretraining."
+        )
     if int(train_ids.max()) >= mcfg.vocab_size or int(val_ids.max()) >= mcfg.vocab_size:
         raise RuntimeError("Dataset shard contains token IDs outside the model vocabulary.")
 
