@@ -2,10 +2,9 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import random
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 from .data import prepare
@@ -64,9 +63,10 @@ def load_balanced_corpus(
             kept.append(document)
             used_chars += size
         if not kept and candidates:
-            # Keep one oversized example rather than silently dropping a language.
-            kept = [min(candidates, key=len)]
-            used_chars = len(kept[0])
+            raise ValueError(
+                f"no document for language {language!r} fits the "
+                f"{max_chars_per_language}-character budget; increase the budget"
+            )
         docs.extend(kept)
         labels.extend([language] * len(kept))
         report[language] = {
