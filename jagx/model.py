@@ -34,7 +34,7 @@ class RMSNorm(nn.Module):
         dtype = x.dtype
         x = x.float()
         x = x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)
-        return (x.to(dtype)) * self.weight
+        return x.to(dtype) * self.weight.to(dtype)
 
 
 def build_rope_cache(seq_len: int, head_dim: int, device, base: float = 10000.0):
@@ -49,8 +49,8 @@ def build_rope_cache(seq_len: int, head_dim: int, device, base: float = 10000.0)
 def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
     """x: (B, H, T, D). cos/sin: (T, D)."""
     T = x.size(-2)
-    cos = cos[:T].unsqueeze(0).unsqueeze(0)
-    sin = sin[:T].unsqueeze(0).unsqueeze(0)
+    cos = cos[:T].to(dtype=x.dtype).unsqueeze(0).unsqueeze(0)
+    sin = sin[:T].to(dtype=x.dtype).unsqueeze(0).unsqueeze(0)
     d = x.size(-1)
     x1, x2 = x[..., : d // 2], x[..., d // 2 :]
     rotated = torch.cat([-x2, x1], dim=-1)
