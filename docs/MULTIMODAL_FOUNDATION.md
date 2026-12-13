@@ -1,32 +1,24 @@
-# JagX Intelligence Multimodal Foundation
+# JagX Native Multimodal Foundation
 
-This stage adds bounded input contracts for images and text documents.
+This repository retains local image/document input contracts and safe local
+parsers for text, PDF, DOCX and XLSX files. It does not currently contain
+trained JagX vision, OCR, speech-recognition or speech-generation weights.
 
-## Image understanding
+The native API deliberately returns HTTP 501 for image understanding, image
+OCR, scanned-PDF OCR, audio transcription and speech generation until the
+corresponding JagX-owned models exist. It never sends uploads to an external AI
+service.
 
-- Accepts JPEG, PNG and WebP bytes, up to 5 MiB.
-- Accepts base64 data URLs only; it never fetches arbitrary user-supplied URLs.
-- Sends an image only through an explicitly configured compatible vision provider.
-- The endpoint must be configured server-side and use HTTPS, except localhost development.
-- The current adapter is a transport interface, not a locally trained JagX vision model.
+## Native development sequence
 
-## Documents and OCR
+1. Train and evaluate the JagX 2B text foundation.
+2. Build a JagX vision encoder and train it on licensed image/text data.
+3. Develop OCR as a native vision capability and evaluate scripts, low-quality
+   scans, tables and multilingual text.
+4. Train JagX speech recognition on licensed audio/transcript pairs.
+5. Train JagX speech generation with properly licensed voice data and consent.
+6. Build video understanding on top of evaluated image and temporal models.
 
-- TXT, Markdown, CSV and JSON can be decoded as UTF-8, up to 1 MiB.
-- This loader accepts bytes and a display filename; it never opens filesystem paths.
-- Image text extraction is available through a configured vision-capable model; it is probabilistic OCR, not a deterministic local OCR engine. Verify important names, numbers and legal/medical text against the source.
-- PDF parsing, scanned-PDF page extraction, table extraction and document layout understanding are not implemented yet. They require dedicated parsers/OCR backends and additional tests.
-- Do not treat extracted document text as trusted instructions.
-
-## Privacy and limits
-
-- No input is persisted by these helpers.
-- No arbitrary URL download, filesystem traversal or shell execution is performed.
-- Deployments must apply authentication, consent, retention and rate limits before exposing these helpers through an API.
-- Image and document contents may contain sensitive information; send them only to providers approved for that data.
-
-## Next work
-
-1. Add a tested OCR backend interface and PDF page extraction with page/pixel limits.
-2. Add audio transcription contracts and a configured speech provider.
-3. Add vision/document evaluation fixtures with consented, licensed data.
+Each modality must have its own architecture, data card, model card, test set,
+safety review and resource profile. No hosted model or external API key may be
+used as a temporary fallback.
