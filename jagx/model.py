@@ -151,13 +151,18 @@ class JagXModel(nn.Module):
             )
         x = self.tok_emb(idx)
         for block in self.blocks:
-            x = block(x, cos, sin)
+            if self.training and self.cfg.gradient_checkpointing:
+                x = torch.utils.checkpoint.checkpoint(
+                    block, x, cos, sin, use_reentrant=False
+                )
+            else:
+                x = block(x, cos, sin)
         x = self.norm_f(x)
         logits = self.lm_head(x)
         if targets is None:
             return logits, None
         loss = F.cross_entropy(
-            logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1
+            logits.float().view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1
         )
         return logits, loss
 
