@@ -98,4 +98,4 @@ Open http://127.0.0.1:8000 on the same computer. Stop with Ctrl+C. The local run
 
 The current approximately 3.15M-parameter nano checkpoint was trained on synthetic smoke-test data. It demonstrates that the pipeline runs; it does not provide broad knowledge, robust reasoning or production assistant quality. Training a competitive large model from scratch requires much larger legally usable datasets, larger configurations, significant GPU compute, careful data engineering and rigorous evaluations. A laptop is suitable for small experiments and incremental training, not frontier-scale pretraining.
 
-Native local vision, speech and other modalities require their own JagX model weights and local runtimes. A feature that currently calls a remote provider must not be advertised as fully local until that replacement is implemented and tested.
+Native vision, speech, OCR and video endpoints currently return HTTP 501. They will be enabled only after JagX-owned weights, local runtimes and modality-specific evaluations are implemented.
