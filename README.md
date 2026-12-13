@@ -1,198 +1,115 @@
-# JagX AI 2.6
+# JagX AI — Native 2B Foundation
 
-A complete, runnable language-model stack: data pipeline, tokenizer, training,
-evaluation harness, inference server and demo UI — built by JagX / JRILICENSE.
+JagX AI is the independent foundation-model project built by JagX and JRILICENSE. Its direction is a **2-billion-parameter model trained from random initialization** using JagX-owned architecture, tokenizer, training code, model weights and evaluation.
 
-**Read this first:** the model shipped in this repo is `jagx-nano-2.6m`, a
-**3.15M-parameter** baseline trained from scratch on a synthetic smoke-test
-corpus. It is a *working end-to-end stack*, not a frontier model. Everything
-needed to scale it up (real corpus, LoRA fine-tune of an open base, GPU
-training) is in the repo and documented. See
-[`docs/WHAT_IS_NOT_DONE.md`](docs/WHAT_IS_NOT_DONE.md) for the honest gap list.
+**No external AI model is used as a backup, teacher, inference provider or fallback.** The native server has no OpenAI, Anthropic, Gemini, Claude, Qwen, Llama or other hosted-model adapter. The former provider adapters and pretrained-model fine-tuning path have been removed.
 
----
+## Honest current status
 
-## Quick start
+- The 2B architecture target is defined and parameter-count tested.
+- The target contains **2,013,382,656 parameters**.
+- BF16 autocast, activation checkpointing and a high-memory GPU preflight are implemented in the training foundation.
+- The native API uses only a locally loaded JagX checkpoint.
+- The current small checkpoint remains a development/smoke-test artifact.
+- **The 2B model has not yet been trained.** The repository does not claim that it is already a capable or production-ready assistant.
+- Multi-GPU distributed training, large-scale data curation and full pretraining remain outstanding.
 
-```bash
-make install     # pinned deps
-make pipeline    # data -> train -> eval, end to end
-make serve       # http://localhost:8000  (demo UI at /)
-python -m jagx.local --doctor  # inspect your laptop
-python -m jagx.local --chat    # offline local terminal chat
-```
+See [the 2B foundation plan](docs/JAGX_2B_NATIVE_FOUNDATION.md), [architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md), and [model card](docs/MODEL_CARD.md).
 
-Or step by step:
+## Native 2B architecture target
 
-```bash
-python -m jagx.prepare --source synthetic --out data/processed
-python -m jagx.train   --config configs/nano.json --data-dir data/processed
-python -m jagx.benchmark --adapter jagx
-python -m jagx.cli "Question: What is 17 + 25?
-Answer:"
-```
+| Component | Configuration |
+|---|---:|
+| Parameters | 2,013,382,656 |
+| Transformer blocks | 28 |
+| Hidden width | 2,048 |
+| Attention heads | 16 |
+| SwiGLU intermediate width | 8,192 |
+| Vocabulary | 65,536 |
+| Initial context | 2,048 tokens |
+| Position encoding | RoPE |
+| Normalization | RMSNorm |
+| Output embeddings | tied |
+| Training precision | BF16 autocast |
+| Activation memory | gradient checkpointing |
 
-## Architecture
+Configuration: `configs/jagx-2b-native.json`.
 
-```
-jagx/
-  config.py     ModelConfig / TrainConfig (JSON-serialisable, saved with checkpoints)
-  runtime.py    thread control for constrained containers
-  tokenizer.py  byte-level BPE, pure Python, exact UTF-8 round-trip
-  data.py       corpus sources, cleaning, tokenizer training, uint16 shards, batching
-  model.py      decoder-only transformer: RMSNorm + RoPE + causal SDPA + SwiGLU
-  train.py      AdamW, cosine LR + warmup, grad clip, eval, checkpointing
-  evaluate.py   metrics + adapters (jagx / HF / OpenAI-compatible)
-  benchmark.py  CLI that runs the eval set against any adapter
-  finetune.py   LoRA fine-tune of an open-weight base (the scale-up path)
-  server.py     FastAPI: /health /v1/models /v1/completions /v1/chat + demo UI
-  cli.py        command-line inference
-eval/
-  jagx_eval_v1.json   fixed, versioned eval set
-  results/            benchmark output (JSON, one file per run)
-tests/                Automated tests: tokenizer, model, data, scoring, server, local tools and more
-```
+## Hardware reality
 
-### Model
+A 2B model cannot be trained on an ordinary phone, a 1 GB RAM container or a low-memory laptop. The initial single-GPU experimental profile requires a BF16-capable CUDA GPU with at least **70 GiB of free VRAM**. That is a preflight threshold, not a guarantee that every run will fit. Production training still needs distributed multi-GPU sharding, reliable checkpoint recovery, a large licensed corpus and measured compute planning.
 
-| Property | Value |
-|---|---|
-| Architecture | decoder-only transformer, pre-norm |
-| Norm | RMSNorm |
-| Positions | RoPE (rotary) |
-| Attention | multi-head causal, `F.scaled_dot_product_attention` |
-| FFN | SwiGLU |
-| Params | 3,147,456 |
-| Layers / d_model / heads | 4 / 192 / 6 |
-| Context | 256 tokens |
-| Vocab | 4,096 (byte-level BPE + 3 specials) |
-| Tied embeddings | yes |
+The trainer refuses 1B+ CPU runs before allocating the model. Do not run the 2B configuration on an unsupported machine.
 
-### Training
-
-AdamW ($$\beta_1=0.9, \beta_2=0.95$$), weight decay 0.1 on matrices only,
-gradient clipping at 1.0, linear warmup then cosine decay to 10% of peak LR.
-Seeds are fixed; `model_config.json` and `train_config.json` are written next to
-every checkpoint so a run is reproducible from the artefacts alone.
-
-## Evaluation
-
-The harness reports **exact-match**, **contains** and **perplexity** on a fixed
-eval set (`eval/jagx_eval_v1.json`, version 1.1.0). Baselines are pluggable:
-
-```bash
-# local model
-python -m jagx.benchmark --adapter jagx
-
-# open-weight baseline (needs requirements-hf.txt + weights)
-python -m jagx.benchmark --adapter hf --model-id Qwen/Qwen2.5-0.5B-Instruct
-
-# any OpenAI-compatible endpoint
-python -m jagx.benchmark --adapter openai \
-  --base-url https://api.openai.com/v1 --model gpt-4o-mini --api-key $OPENAI_API_KEY
-```
-
-A baseline that cannot run on the current machine is recorded as
-`status: "unavailable"` with the reason. It is never skipped silently and never
-given an invented score.
-
-**Measured results are in [`docs/EVAL_RESULTS.md`](docs/EVAL_RESULTS.md)**,
-with the exact eval set, hardware and date.
-
-## Scaling up — the realistic ladder
-
-A 2.6-class model cannot be trained from scratch on a laptop. The honest path:
-
-1. **This repo** — proves the whole stack works end to end (done).
-2. **LoRA fine-tune an open base** on your own data:
-   ```bash
-   pip install -r requirements-hf.txt && pip install datasets
-   python -m jagx.finetune --base Qwen/Qwen2.5-0.5B-Instruct \
-       --data data/sft.jsonl --out runs/jagx-lora
-   ```
-   Needs ~8 GB RAM for a 0.5B base; a GPU makes it fast.
-3. **Full fine-tune / continued pre-training** on rented GPUs (A100/H100) with
-   a real corpus. The training loop here is the reference implementation; at
-   scale you would swap in FSDP/DeepSpeed and a proper tokenizer.
-
-## Data
-
-See [`docs/DATA_CARD.md`](docs/DATA_CARD.md). The default corpus is generated
-locally and deterministically — no downloads, no licensing questions, fully
-reproducible. Point `--source file` or `--source hf` at a real corpus to train
-on real text.
-
-## Model card
-
-See [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md).
-
-## Tests
-
-```bash
-make test    # 24 tests
-```
-
-CI (`.github/workflows/ci.yml`) runs the tests plus a 20-step smoke train and a
-smoke eval on every push.
-
-## License
-
-MIT — see [`LICENSE`](LICENSE). Copyright (c) 2026 JagX / JRILICENSE.
-
-
-## JagX Intelligence direction
-
-JagX AI 2.6 is the foundation repository for the broader **JagX Intelligence** initiative. The existing nano model and training stack remain the reproducible baseline while new capabilities are introduced incrementally through modular interfaces.
-
-Project documents:
-- [System architecture](docs/ARCHITECTURE.md)
-- [Engineering roadmap](docs/ROADMAP.md)
-- [Safety, data and governance](docs/SAFETY_AND_GOVERNANCE.md)
-- [Initial repository audit](docs/REPO_AUDIT.md)
-
-The current nano checkpoint is an experimental smoke-test model, not a frontier assistant. New model capability claims must be supported by versioned, reproducible evaluations. Existing training and inference functionality is preserved while the platform evolves.
-
-
-## Run locally on your laptop
-
-JagX includes a loopback-only local runner for Windows, macOS and Linux. Follow [the local installation guide](docs/LOCAL_INSTALL.md) to install dependencies, prepare the local checkpoint, run the hardware check, start offline terminal chat or launch the local browser server. Hosted intelligence and web research remain optional remote features. The included nano checkpoint is a smoke-test model, not a capable general assistant.
-
-
-## Independent JagX model — local-first
-
-JagX's core training and inference path is designed to run on your own computer without an AI provider API key. The model architecture, tokenizer, training loop, weights and local inference runtime are part of this repository. Provider integrations and internet research are optional add-ons; they are not the source of the core model's intelligence.
-
-Train the smoke-test corpus locally:
+## Quick start — software smoke test only
 
 ```bash
 make install
+make test
 make pipeline
+make serve
 ```
 
-Train from text files already on your computer:
+The default `make pipeline` uses the small development configuration. It does not train the 2B target.
+
+Train the 2B target only on qualified GPU hardware after preparing a suitable audited corpus:
 
 ```bash
-make local-train CORPUS="data/my_corpus.txt data/yoruba_corpus.txt"
+make train-2b DATA_DIR=data/processed/multilingual
 ```
 
-Then use `make local-chat` or `make local-serve`. For a larger from-scratch experiment, run `python -m jagx.prepare --source file --input data/corpus.txt --out data/jagx_corpus` followed by `make train-laptop DATA_DIR=data/jagx_corpus`. See the [training ladder](docs/TRAINING_LADDER.md), [independent local model plan](docs/OWN_MODEL_LOCAL_FIRST.md) and [laptop guide](docs/LOCAL_INSTALL.md).
+The GPU and BF16 checks run before model allocation.
 
-**Important:** the included nano model is only a pipeline test. Real JagX capability requires large, carefully curated and legally usable datasets, larger model configurations, substantial compute and rigorous evaluations. The goal is independence; the current checkpoint is not yet the finished assistant.
+## Multilingual data pipeline
 
+The corpus builder accepts audited manifests and prepares balanced language shards. Initial priorities include Yoruba (`yo`), Hausa (`ha`), Igbo (`ig`), Nigerian Pidgin (`pcm`) and English (`en`).
 
-## Local Developer Mode
+```bash
+make multilingual-data MANIFESTS="data/manifests/yoruba.json data/manifests/hausa.json data/manifests/igbo.json" DATA_DIR=data/processed/multilingual
+```
 
-Create starter projects without internet access using `make dev-web NAME=my-site` or `make dev-python NAME=my-tool`. Inspect and read files safely with `python -m jagx.devkit --workspace projects tree` and `python -m jagx.devkit --workspace projects/my-site read index.html`. See [Developer Mode](docs/DEVELOPER_MODE.md). This is offline workspace tooling; the current nano model is not yet a reliable autonomous coding assistant.
+Read [multilingual training](docs/MULTILINGUAL_TRAINING.md). Dataset sources must have clear rights and provenance; public availability alone does not grant permission to train on a corpus.
 
+## Native API and independence
 
-## Local workstation tools
+- `/v1/completions` and `/v1/chat` call the locally loaded JagX model.
+- `/v1/intelligence/chat`, text document analysis, PDF text extraction and DOCX/XLSX analysis also use that local checkpoint.
+- Vision, OCR, audio transcription, speech generation and scanned-PDF OCR return an explicit not-implemented response until JagX has its own trained modality models. They do not call external AI.
+- `X-JagX-API-Key`, when enabled, is only application access control for JagX's own API. It is not a model-provider credential and is never forwarded.
 
-JagX can inspect installed local developer and creative tools with
-`make workstation-tools`. The first FFmpeg adapter supports approved video
-probing, trimming, conversion, audio extraction and resizing. HTTPS downloads
-require approval for the exact host and are limited to 100 MB by default.
-See [docs/WORKSTATION_TOOLS.md](docs/WORKSTATION_TOOLS.md). Arbitrary
-model-generated shell commands are not executed.
+## Code layout
 
+- `jagx/model.py` — JagX decoder-only transformer.
+- `jagx/tokenizer.py` — byte-level BPE tokenizer.
+- `jagx/data.py` — corpus splitting, tokenization and shards.
+- `jagx/multilingual.py` — audited, language-balanced dataset preparation.
+- `jagx/train.py` — native training, BF16, checkpointing and GPU preflight.
+- `jagx/evaluate.py` — offline evaluation of JagX checkpoints only.
+- `jagx/server.py` — native-only inference API.
+- `jagx/memory/` — local memory foundations.
+- `jagx/policy/` — policy and tool-safety foundations.
+- `jagx/devkit.py` and `jagx/workstation.py` — offline developer/workstation tools.
 
-Create a basic offline Godot 4 game with `make game-godot NAME=african-adventure`. See [the workstation guide](docs/WORKSTATION_TOOLS.md).
+## Testing
+
+```bash
+make test
+```
+
+Tests cover the model, tokenizer, dataset audit, multilingual splitting, native API and local document handling. Passing tests verifies software behavior, not the intelligence of an untrained 2B architecture.
+
+## Related project documentation
+
+- [JagX 2B native foundation](docs/JAGX_2B_NATIVE_FOUNDATION.md)
+- [System architecture](docs/ARCHITECTURE.md)
+- [Engineering roadmap](docs/ROADMAP.md)
+- [Multilingual training](docs/MULTILINGUAL_TRAINING.md)
+- [Data card](docs/DATA_CARD.md)
+- [Safety and governance](docs/SAFETY_AND_GOVERNANCE.md)
+- [Local installation](docs/LOCAL_INSTALL.md)
+- [Developer Mode](docs/DEVELOPER_MODE.md)
+- [Workstation tools](docs/WORKSTATION_TOOLS.md)
+
+## License
+
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 JagX / JRILICENSE.
