@@ -93,3 +93,17 @@ are not substitute language models.
 **Important:** this repository change defines the target architecture and
 removes the server's external-model fallback. It does not mean a 2B checkpoint
 has already been trained.
+## Training data volume
+
+The 2B profile now refuses to start unless the audited training shard contains
+at least 40 billion tokens. This is a planning floor aligned with the rough
+20-tokens-per-parameter compute-optimal heuristic; it is not a guarantee of
+quality or a substitute for held-out evaluation. The configured 310,000 steps
+at batch 1 × 64 accumulation × 2,048 sequence length process approximately
+40.6 billion training tokens.
+
+The current multilingual builder is still a small, in-memory preparation tool
+and cannot yet construct a 40B-token corpus. A streaming, sharded data factory
+with provenance, deduplication and quality filtering must be completed before
+the 2B training command can pass its data-volume gate. Token shards are now
+memory-mapped during training to avoid loading the entire corpus into RAM.
