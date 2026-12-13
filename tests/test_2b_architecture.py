@@ -1,10 +1,12 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from jagx.config import ModelConfig, TrainConfig
-from jagx.train import _preflight
+from jagx.train import _preflight, train
+from jagx.tokenizer import BPETokenizer
 
 
 def test_jagx_2b_config_is_exact_native_target():
@@ -35,3 +37,16 @@ def test_training_config_rejects_unknown_precision():
 def test_model_config_rejects_invalid_rope_head_dimension():
     with pytest.raises(ValueError, match="divisible"):
         ModelConfig(d_model=30, n_heads=4)
+
+
+def test_training_rejects_tokenizer_vocab_mismatch_before_model_allocation(tmp_path):
+    tokenizer = BPETokenizer.train(["JagX native model test corpus. " * 20], vocab_size=300)
+    tokenizer.save(tmp_path / "tokenizer.json")
+    np.full(64, 1, dtype=np.uint16).tofile(tmp_path / "train.bin")
+    np.full(64, 1, dtype=np.uint16).tofile(tmp_path / "val.bin")
+    model = ModelConfig(vocab_size=512, d_model=32, n_layers=2, n_heads=4,
+                        d_ff=64, max_seq_len=8)
+    train_config = TrainConfig(device="cpu", batch_size=1, max_steps=1,
+                               eval_interval=1, eval_batches=1, log_interval=1)
+    with pytest.raises(RuntimeError, match="Tokenizer vocabulary"):
+        train(model, train_config, tmp_path)
