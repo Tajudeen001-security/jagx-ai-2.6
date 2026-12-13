@@ -1,27 +1,9 @@
-"""Byte-level BPE tokenizer.
-
-Pure-Python, dependency-free, and deterministic. It is deliberately simple:
-the point is that the whole pipeline (train tokenizer -> tokenize -> train
-model -> evaluate) runs end to end on a laptop with no downloads.
-
-Design
-------
-* Base vocabulary is the 256 byte values, so *any* UTF-8 string round-trips
-  exactly (no <unk> token, no information loss).
-* Merges are learned greedily by most-frequent adjacent pair, the classic BPE
-  algorithm, with a fixed number of merge operations.
-* Special tokens are appended after the byte range and are never produced by
-  merges.
-
-This is not a production tokenizer (no regex pre-tokenisation, no
-sentencepiece-style normalisation). It is correct, reproducible and fast
-enough for corpora up to a few hundred MB.
-"""
-
+"""Deterministic byte-level BPE tokenizer with heap-based training and encoding."""
 from __future__ import annotations
 
+import heapq
 import json
-from collections import Counter
+from collections import defaultdict
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -34,14 +16,13 @@ class BPETokenizer:
         self.vocab: dict[int, bytes] = {i: bytes([i]) for i in range(256)}
         self._rebuild_vocab()
 
-    # ------------------------------------------------------------------ vocab
     def _rebuild_vocab(self) -> None:
         self.vocab = {i: bytes([i]) for i in range(256)}
-        for (a, b), idx in sorted(self.merges.items(), key=lambda kv: kv[1]):
-            self.vocab[idx] = self.vocab[a] + self.vocab[b]
+        for (left, right), token_id in sorted(self.merges.items(), key=lambda item: item[1]):
+            self.vocab[token_id] = self.vocab[left] + self.vocab[right]
         base = 256 + len(self.merges)
-        for i, tok in enumerate(SPECIAL_TOKENS):
-            self.vocab[base + i] = tok.encode("utf-8")
+        for index, token in enumerate(SPECIAL_TOKENS):
+            self.vocab[base + index] = token.encode("utf-8")
 
     @property
     def n_special(self) -> int:
@@ -53,17 +34,16 @@ class BPETokenizer:
 
     @property
     def pad_id(self) -> int:
-        return 256 + len(self.merges) + SPECIAL_TOKENS.index("<pad>")
+        return 256 + len(self.merges)
 
     @property
     def bos_id(self) -> int:
-        return 256 + len(self.merges) + SPECIAL_TOKENS.index("<bos>")
+        return 257 + len(self.merges)
 
     @property
     def eos_id(self) -> int:
-        return 256 + len(self.merges) + SPECIAL_TOKENS.index("<eos>")
+        return 258 + len(self.merges)
 
-    # ------------------------------------------------------------------ train
     @classmethod
     def train(
         cls,
@@ -71,93 +51,199 @@ class BPETokenizer:
         vocab_size: int = 4096,
         verbose: bool = False,
     ) -> "BPETokenizer":
-        """Learn merges until ``vocab_size`` is reached (or no pairs remain)."""
-        target_merges = max(0, vocab_size - 256 - len(SPECIAL_TOKENS))
-        # Work on lists of ints; one list per document.
-        docs: list[list[int]] = [list(t.encode("utf-8")) for t in texts if t]
-        if not docs:
+        """Learn BPE merges with local pair-count updates instead of rescanning all text."""
+        if vocab_size < 259 or vocab_size > 65536:
+            raise ValueError("vocab_size must be between 259 and 65536")
+        documents = [list(text.encode("utf-8")) for text in texts if text]
+        if not documents:
             raise ValueError("cannot train a tokenizer on an empty corpus")
 
+        values = [list(document) for document in documents]
+        previous = [list(range(-1, len(document) - 1)) for document in documents]
+        following = [list(range(1, len(document) + 1)) for document in documents]
+        active = [[True] * len(document) for document in documents]
+        for links in following:
+            if links:
+                links[-1] = -1
+
+        positions: dict[tuple[int, int], set[tuple[int, int]]] = defaultdict(set)
+        counts: dict[tuple[int, int], int] = defaultdict(int)
+        versions: dict[tuple[int, int], int] = defaultdict(int)
+        heap: list[tuple[int, int, int, int]] = []
+
+        def publish(pair: tuple[int, int]) -> None:
+            versions[pair] += 1
+            count = counts.get(pair, 0)
+            if count > 0:
+                heapq.heappush(heap, (-count, pair[0], pair[1], versions[pair]))
+
+        for doc_id, document in enumerate(values):
+            for index in range(len(document) - 1):
+                pair = (document[index], document[index + 1])
+                positions[pair].add((doc_id, index))
+                counts[pair] += 1
+        for pair in list(counts):
+            publish(pair)
+
+        def remove_pair(pair: tuple[int, int], doc_id: int, index: int) -> None:
+            location = (doc_id, index)
+            if location not in positions[pair]:
+                return
+            positions[pair].remove(location)
+            counts[pair] -= 1
+            publish(pair)
+
+        def add_pair(pair: tuple[int, int], doc_id: int, index: int) -> None:
+            location = (doc_id, index)
+            if location in positions[pair]:
+                return
+            positions[pair].add(location)
+            counts[pair] += 1
+            publish(pair)
+
         merges: dict[tuple[int, int], int] = {}
+        target_merges = vocab_size - 256 - len(SPECIAL_TOKENS)
         for step in range(target_merges):
-            counts: Counter[tuple[int, int]] = Counter()
-            for d in docs:
-                for pair in zip(d, d[1:]):
-                    counts[pair] += 1
-            if not counts:
+            selected = None
+            while heap:
+                negative_count, left, right, version = heapq.heappop(heap)
+                pair = (left, right)
+                if version == versions[pair] and counts.get(pair, 0) == -negative_count:
+                    selected = pair
+                    break
+            if selected is None or counts.get(selected, 0) < 2:
                 break
-            pair, freq = counts.most_common(1)[0]
-            if freq < 2:
-                break
+
             new_id = 256 + len(merges)
-            merges[pair] = new_id
-            docs = [_apply_merge(d, pair, new_id) for d in docs]
+            occurrences = sorted(positions[selected])
+            for doc_id, left_index in occurrences:
+                right_index = following[doc_id][left_index]
+                if right_index == -1:
+                    continue
+                if not active[doc_id][left_index] or not active[doc_id][right_index]:
+                    continue
+                if (values[doc_id][left_index], values[doc_id][right_index]) != selected:
+                    continue
+
+                left_neighbor = previous[doc_id][left_index]
+                right_neighbor = following[doc_id][right_index]
+                if left_neighbor != -1:
+                    remove_pair(
+                        (values[doc_id][left_neighbor], values[doc_id][left_index]),
+                        doc_id, left_neighbor,
+                    )
+                remove_pair(selected, doc_id, left_index)
+                if right_neighbor != -1:
+                    remove_pair(
+                        (values[doc_id][right_index], values[doc_id][right_neighbor]),
+                        doc_id, right_index,
+                    )
+
+                values[doc_id][left_index] = new_id
+                following[doc_id][left_index] = right_neighbor
+                if right_neighbor != -1:
+                    previous[doc_id][right_neighbor] = left_index
+                active[doc_id][right_index] = False
+                previous[doc_id][right_index] = -1
+                following[doc_id][right_index] = -1
+
+                if left_neighbor != -1:
+                    add_pair(
+                        (values[doc_id][left_neighbor], new_id),
+                        doc_id, left_neighbor,
+                    )
+                if right_neighbor != -1:
+                    add_pair(
+                        (new_id, values[doc_id][right_neighbor]),
+                        doc_id, left_index,
+                    )
+
+            merges[selected] = new_id
             if verbose and (step + 1) % 200 == 0:
-                print(f"  merge {step + 1}/{target_merges} pair={pair} freq={freq}")
+                print(f"  BPE merge {step + 1}/{target_merges}: {selected}")
+
         return cls(merges)
 
-    # ----------------------------------------------------------------- encode
     def encode(self, text: str, add_bos: bool = False, add_eos: bool = False) -> list[int]:
-        ids = list(text.encode("utf-8"))
-        if not self.merges:
-            out = ids
+        values = list(text.encode("utf-8"))
+        if values and self.merges:
+            size = len(values)
+            previous = list(range(-1, size - 1))
+            following = list(range(1, size + 1))
+            following[-1] = -1
+            active = [True] * size
+            heap: list[tuple[int, int, int]] = []
+
+            def enqueue(index: int) -> None:
+                right = following[index]
+                if right == -1 or not active[index] or not active[right]:
+                    return
+                rank = self.merges.get((values[index], values[right]))
+                if rank is not None:
+                    heapq.heappush(heap, (rank, index, right))
+
+            for index in range(size - 1):
+                enqueue(index)
+
+            while heap:
+                rank, left, right = heapq.heappop(heap)
+                if not active[left] or not active[right] or following[left] != right:
+                    continue
+                if self.merges.get((values[left], values[right])) != rank:
+                    continue
+                next_index = following[right]
+                values[left] = rank
+                following[left] = next_index
+                if next_index != -1:
+                    previous[next_index] = left
+                active[right] = False
+                previous[right] = -1
+                following[right] = -1
+                left_neighbor = previous[left]
+                if left_neighbor != -1:
+                    enqueue(left_neighbor)
+                enqueue(left)
+
+            head = 0
+            while previous[head] != -1:
+                head = previous[head]
+            output = []
+            cursor = head
+            while cursor != -1:
+                if active[cursor]:
+                    output.append(values[cursor])
+                cursor = following[cursor]
         else:
-            # Repeatedly apply the lowest-index merge that is present.
-            while True:
-                best: tuple[int, int] | None = None
-                best_rank = None
-                for pair in zip(ids, ids[1:]):
-                    rank = self.merges.get(pair)
-                    if rank is not None and (best_rank is None or rank < best_rank):
-                        best, best_rank = pair, rank
-                if best is None:
-                    break
-                ids = _apply_merge(ids, best, self.merges[best])
-            out = ids
+            output = values
+
         if add_bos:
-            out = [self.bos_id] + out
+            output = [self.bos_id] + output
         if add_eos:
-            out = out + [self.eos_id]
-        return out
+            output = output + [self.eos_id]
+        return output
 
     def decode(self, ids: Sequence[int]) -> str:
         special = {self.pad_id, self.bos_id, self.eos_id}
-        buf = bytearray()
-        for i in ids:
-            if i in special:
+        buffer = bytearray()
+        for token_id in ids:
+            if token_id in special:
                 continue
-            piece = self.vocab.get(int(i))
-            if piece is None:
-                continue
-            buf.extend(piece)
-        return buf.decode("utf-8", errors="replace")
+            piece = self.vocab.get(int(token_id))
+            if piece is not None:
+                buffer.extend(piece)
+        return buffer.decode("utf-8", errors="replace")
 
-    # ------------------------------------------------------------- persistence
     def save(self, path: str | Path) -> None:
         payload = {
-            "version": 1,
+            "version": 2,
             "special_tokens": SPECIAL_TOKENS,
-            "merges": [[a, b, idx] for (a, b), idx in self.merges.items()],
+            "merges": [[left, right, token_id] for (left, right), token_id in self.merges.items()],
         }
-        Path(path).write_text(json.dumps(payload))
+        Path(path).write_text(json.dumps(payload), encoding="utf-8")
 
     @classmethod
     def load(cls, path: str | Path) -> "BPETokenizer":
-        payload = json.loads(Path(path).read_text())
-        merges = {(int(a), int(b)): int(i) for a, b, i in payload["merges"]}
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        merges = {(int(left), int(right)): int(token_id)
+                  for left, right, token_id in payload["merges"]}
         return cls(merges)
-
-
-def _apply_merge(ids: list[int], pair: tuple[int, int], new_id: int) -> list[int]:
-    out: list[int] = []
-    i = 0
-    n = len(ids)
-    a, b = pair
-    while i < n:
-        if i < n - 1 and ids[i] == a and ids[i + 1] == b:
-            out.append(new_id)
-            i += 2
-        else:
-            out.append(ids[i])
-            i += 1
-    return out
