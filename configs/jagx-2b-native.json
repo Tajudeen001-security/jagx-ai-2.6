@@ -15,7 +15,7 @@
     "seed": 1337,
     "batch_size": 1,
     "grad_accum": 64,
-    "max_steps": 200000,
+    "max_steps": 310000,
     "lr": 0.0002,
     "min_lr": 0.00002,
     "warmup_steps": 2000,
@@ -30,6 +30,7 @@
     "device": "cuda",
     "precision": "bf16",
     "min_cuda_memory_gb": 70.0,
+    "min_train_tokens": 40000000000,
     "out_dir": "runs/jagx-2b-native"
   }
 }
