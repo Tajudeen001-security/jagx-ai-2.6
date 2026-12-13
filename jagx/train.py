@@ -1,27 +1,20 @@
-"""Training loop: cosine LR with warmup, grad clipping, checkpointing, eval.
-
-Run with:
-    python -m jagx.train --config configs/nano.json
-or via the Makefile: ``make train``.
-"""
-
+"""Native JagX pretraining loop with bf16 autocast and activation checkpointing."""
 from __future__ import annotations
 
 import argparse
 import json
 import math
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
 
 from .runtime import configure_threads
-
 configure_threads()
 
-import torch  # noqa: E402
-
-from .config import ModelConfig, TrainConfig  # noqa: E402
+import torch
+from .config import ModelConfig, TrainConfig
 from .data import batch_iterator, load_shard
 from .model import JagXModel
 
@@ -36,15 +29,50 @@ def lr_at(step: int, cfg: TrainConfig) -> float:
     return cfg.min_lr + coeff * (cfg.lr - cfg.min_lr)
 
 
+def _autocast(device: torch.device, cfg: TrainConfig):
+    if cfg.precision == "bf16":
+        return torch.autocast(device_type=device.type, dtype=torch.bfloat16)
+    return nullcontext()
+
+
+def _preflight(mcfg: ModelConfig, tcfg: TrainConfig) -> torch.device:
+    device = torch.device(tcfg.device)
+    params = mcfg.num_params()
+    if params >= 1_000_000_000:
+        if device.type != "cuda" or not torch.cuda.is_available():
+            raise RuntimeError(
+                "JagX 1B+ training requires a CUDA GPU. CPU/laptop training is "
+                "limited to smaller development models; no external model fallback exists."
+            )
+        if tcfg.precision != "bf16" or not torch.cuda.is_bf16_supported():
+            raise RuntimeError("JagX 1B+ training requires a CUDA GPU with bfloat16 support.")
+        if tcfg.min_cuda_memory_gb <= 0:
+            raise RuntimeError("Large-model training must declare min_cuda_memory_gb.")
+        free_bytes, total_bytes = torch.cuda.mem_get_info(device)
+        free_gib = free_bytes / (1024 ** 3)
+        if free_gib < tcfg.min_cuda_memory_gb:
+            raise RuntimeError(
+                f"Insufficient free GPU memory: {free_gib:.1f} GiB available; "
+                f"this run requires at least {tcfg.min_cuda_memory_gb:.1f} GiB free."
+            )
+    elif device.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was requested but is not available.")
+    return device
+
+
 @torch.no_grad()
 def evaluate(model: JagXModel, val: np.ndarray, mcfg: ModelConfig, tcfg: TrainConfig) -> dict:
     model.eval()
-    it = batch_iterator(val, tcfg.batch_size, mcfg.max_seq_len, seed=12345)
+    device = next(model.parameters()).device
+    iterator = batch_iterator(val, tcfg.batch_size, mcfg.max_seq_len, seed=12345)
     losses = []
     for _ in range(tcfg.eval_batches):
-        x, y = next(it)
-        _, loss = model(torch.from_numpy(x), torch.from_numpy(y))
-        losses.append(float(loss))
+        x, y = next(iterator)
+        x = torch.from_numpy(x).to(device)
+        y = torch.from_numpy(y).to(device)
+        with _autocast(device, tcfg):
+            _, loss = model(x, y)
+        losses.append(float(loss.float().item()))
     model.train()
     mean = float(np.mean(losses))
     return {"val_loss": mean, "val_ppl": math.exp(min(mean, 20.0))}
@@ -56,6 +84,7 @@ def train(
     data_dir: str | Path,
     resume: str | None = None,
 ) -> dict:
+    device = _preflight(mcfg, tcfg)
     torch.manual_seed(tcfg.seed)
     np.random.seed(tcfg.seed)
 
@@ -68,16 +97,15 @@ def train(
     mcfg.save(out / "model_config.json")
     tcfg.save(out / "train_config.json")
 
-    model = JagXModel(mcfg).to(tcfg.device)
+    model = JagXModel(mcfg).to(device)
     n_params = model.num_params()
-    print(f"[jagx] model params: {n_params:,}  device={tcfg.device}")
-    print(f"[jagx] train tokens: {train_ids.size:,}  val tokens: {val_ids.size:,}")
+    print(f"[jagx] native parameters: {n_params:,}  device={device} precision={tcfg.precision}")
+    print(f"[jagx] train tokens: {train_ids.size:,}  validation tokens: {val_ids.size:,}")
 
     decay, no_decay = [], []
-    for name, p in model.named_parameters():
-        if not p.requires_grad:
-            continue
-        (decay if p.dim() >= 2 else no_decay).append(p)
+    for _, parameter in model.named_parameters():
+        if parameter.requires_grad:
+            (decay if parameter.dim() >= 2 else no_decay).append(parameter)
     optimizer = torch.optim.AdamW(
         [
             {"params": decay, "weight_decay": tcfg.weight_decay},
@@ -89,15 +117,15 @@ def train(
 
     start_step = 0
     if resume:
-        ckpt = torch.load(resume, map_location=tcfg.device)
-        model.load_state_dict(ckpt["model"])
-        optimizer.load_state_dict(ckpt["optimizer"])
-        start_step = ckpt["step"] + 1
+        checkpoint = torch.load(resume, map_location=device, weights_only=False)
+        model.load_state_dict(checkpoint["model"])
+        optimizer.load_state_dict(checkpoint["optimizer"])
+        start_step = checkpoint["step"] + 1
         print(f"[jagx] resumed from {resume} at step {start_step}")
 
-    it = batch_iterator(train_ids, tcfg.batch_size, mcfg.max_seq_len, seed=tcfg.seed)
+    iterator = batch_iterator(train_ids, tcfg.batch_size, mcfg.max_seq_len, seed=tcfg.seed)
     history: list[dict] = []
-    t0 = time.time()
+    started = time.time()
     model.train()
     best_val = float("inf")
     best_step = 0
@@ -105,107 +133,95 @@ def train(
     final_step = 0
 
     for step in range(start_step, tcfg.max_steps):
-        lr = lr_at(step, tcfg)
-        for g in optimizer.param_groups:
-            g["lr"] = lr
-
+        learning_rate = lr_at(step, tcfg)
+        for group in optimizer.param_groups:
+            group["lr"] = learning_rate
         optimizer.zero_grad(set_to_none=True)
-        accum_loss = 0.0
+        accumulated_loss = 0.0
+
         for _ in range(tcfg.grad_accum):
-            x, y = next(it)
-            _, loss = model(torch.from_numpy(x), torch.from_numpy(y))
+            x, y = next(iterator)
+            x = torch.from_numpy(x).to(device)
+            y = torch.from_numpy(y).to(device)
+            with _autocast(device, tcfg):
+                _, loss = model(x, y)
             (loss / tcfg.grad_accum).backward()
-            accum_loss += loss.detach().item() / tcfg.grad_accum
+            accumulated_loss += loss.detach().float().item() / tcfg.grad_accum
+
         torch.nn.utils.clip_grad_norm_(model.parameters(), tcfg.grad_clip)
         optimizer.step()
 
         if step % tcfg.log_interval == 0 or step == tcfg.max_steps - 1:
-            elapsed = time.time() - t0
+            elapsed = time.time() - started
             print(
-                f"[jagx] step {step:5d}/{tcfg.max_steps}  loss {accum_loss:.4f}  "
-                f"lr {lr:.2e}  {elapsed:6.1f}s"
+                f"[jagx] step {step:6d}/{tcfg.max_steps} loss {accumulated_loss:.4f} "
+                f"lr {learning_rate:.2e} elapsed {elapsed:.1f}s"
             )
-            history.append({"step": step, "train_loss": accum_loss, "lr": lr})
+            history.append({"step": step, "train_loss": accumulated_loss, "lr": learning_rate})
 
         if (step + 1) % tcfg.eval_interval == 0 or step == tcfg.max_steps - 1:
             metrics = evaluate(model, val_ids, mcfg, tcfg)
-            print(f"[jagx] eval @ {step}: {metrics}")
+            print(f"[jagx] evaluation @ {step}: {metrics}")
             history.append({"step": step, **metrics})
-            torch.save(
-                {
-                    "model": model.state_dict(),
-                    "optimizer": optimizer.state_dict(),
-                    "step": step,
-                    "model_config": mcfg.to_dict(),
-                    "train_config": tcfg.to_dict(),
-                },
-                out / "checkpoint.pt",
-            )
-            # Keep a copy of the best-val checkpoint and stop on plateau.
+            checkpoint = {
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "step": step,
+                "model_config": mcfg.to_dict(),
+                "train_config": tcfg.to_dict(),
+            }
+            torch.save(checkpoint, out / "checkpoint.pt")
             if metrics["val_loss"] < best_val:
                 best_val = metrics["val_loss"]
                 best_step = step
                 no_improve = 0
                 torch.save(
-                    {
-                        "model": model.state_dict(),
-                        "model_config": mcfg.to_dict(),
-                        "train_config": tcfg.to_dict(),
-                        "step": step,
-                    },
+                    {"model": model.state_dict(), "model_config": mcfg.to_dict(),
+                     "train_config": tcfg.to_dict(), "step": step},
                     out / "checkpoint_best.pt",
                 )
             else:
                 no_improve += 1
                 if tcfg.early_stop_patience and no_improve >= tcfg.early_stop_patience:
-                    print(f"[jagx] early stop at step {step}: val_loss plateaued "
-                          f"(best {best_val:.4f} @ {best_step})")
+                    print(f"[jagx] early stop: validation plateau (best {best_val:.4f} at {best_step})")
                     break
 
-    # Ship the best-val weights, not the last step's.
     if (out / "checkpoint_best.pt").exists():
-        best = torch.load(out / "checkpoint_best.pt", map_location=tcfg.device)
+        best = torch.load(out / "checkpoint_best.pt", map_location=device, weights_only=False)
         torch.save(
-            {
-                "model": best["model"],
-                "optimizer": optimizer.state_dict(),
-                "step": best["step"],
-                "model_config": mcfg.to_dict(),
-                "train_config": tcfg.to_dict(),
-            },
+            {"model": best["model"], "optimizer": optimizer.state_dict(),
+             "step": best["step"], "model_config": mcfg.to_dict(),
+             "train_config": tcfg.to_dict()},
             out / "checkpoint.pt",
         )
         model.load_state_dict(best["model"])
         final_step = best["step"]
-    (out / "history.json").write_text(json.dumps(history, indent=2))
-    final = evaluate(model, val_ids, mcfg, tcfg)
+
+    (out / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
+    final_metrics = evaluate(model, val_ids, mcfg, tcfg)
     summary = {
-        "params": n_params,
-        "steps": tcfg.max_steps,
-        "best_step": final_step,
-        "wall_seconds": round(time.time() - t0, 1),
-        "final": final,
-        "device": tcfg.device,
+        "params": n_params, "steps": tcfg.max_steps, "best_step": final_step,
+        "wall_seconds": round(time.time() - started, 1),
+        "final": final_metrics, "device": str(device), "precision": tcfg.precision,
     }
-    (out / "summary.json").write_text(json.dumps(summary, indent=2))
-    print(f"[jagx] done: {summary}")
+    (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(f"[jagx] complete: {summary}")
     return summary
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Train JagX AI 2.6 (nano baseline)")
-    ap.add_argument("--config", default="configs/nano.json")
-    ap.add_argument("--data-dir", default="data/processed")
-    ap.add_argument("--resume", default=None)
-    ap.add_argument("--max-steps", type=int, default=None)
-    args = ap.parse_args()
-
-    cfg = json.loads(Path(args.config).read_text())
-    mcfg = ModelConfig.from_dict(cfg.get("model", {}))
-    tcfg = TrainConfig(**cfg.get("train", {}))
+    parser = argparse.ArgumentParser(description="Train a native JagX model from scratch")
+    parser.add_argument("--config", default="configs/nano.json")
+    parser.add_argument("--data-dir", default="data/processed")
+    parser.add_argument("--resume", default=None)
+    parser.add_argument("--max-steps", type=int, default=None)
+    args = parser.parse_args()
+    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    model_config = ModelConfig.from_dict(config.get("model", {}))
+    train_config = TrainConfig(**config.get("train", {}))
     if args.max_steps is not None:
-        tcfg.max_steps = args.max_steps
-    train(mcfg, tcfg, args.data_dir, resume=args.resume)
+        train_config.max_steps = args.max_steps
+    train(model_config, train_config, args.data_dir, resume=args.resume)
 
 
 if __name__ == "__main__":
