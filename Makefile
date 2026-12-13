@@ -11,6 +11,8 @@ MANIFEST ?= data/manifest.json
 MANIFESTS ?=
 LANGUAGE_CHAR_BUDGET ?= 25000
 VOCAB_SIZE ?= 4096
+CHECKPOINT ?= runs/jagx-nano-2.6m/checkpoint.pt
+TOKENIZER ?= $(DATA_DIR)/tokenizer.json
 
 help:
 	@echo "JagX Intelligence — local-first training and inference"
@@ -61,7 +63,7 @@ multilingual-data:
 
 multilingual-train: multilingual-data
 	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
-	$(PY) -m jagx.benchmark
+	$(PY) -m jagx.benchmark --checkpoint $(CHECKPOINT) --tokenizer $(TOKENIZER)
 
 train-2b:
 	$(PY) -m jagx.train --config configs/jagx-2b-native.json --data-dir $(DATA_DIR)
@@ -70,7 +72,7 @@ train-2b:
 own-train: audit-corpus validate-corpus
 	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)
 	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
-	$(PY) -m jagx.benchmark
+	$(PY) -m jagx.benchmark --checkpoint $(CHECKPOINT) --tokenizer $(TOKENIZER)
 
 workstation-tools:
 	$(PY) -m jagx.workstation tools
