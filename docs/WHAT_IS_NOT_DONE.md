@@ -34,3 +34,7 @@
   provider references.
 - Validate the GPU preflight and checkpoint recovery on actual supported
   hardware before attempting a long 2B run.
+
+- The 40B-token audited pretraining corpus and scalable streaming/sharded
+  corpus factory are not yet available. The 2B trainer blocks until the
+  configured minimum token volume is met.
