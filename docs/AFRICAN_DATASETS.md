@@ -38,7 +38,8 @@ licence permits model training.
 
 ```bash
 python -m jagx.prepare --source file --input data/raw/yoruba/*.txt --out data/processed/yoruba --vocab-size 4096
-python -m jagx.train --config configs/jagx-laptop-12m.json --data-dir data/processed/yoruba
+make multilingual-data MANIFESTS="data/manifests/yoruba.json" DATA_DIR=data/processed/yoruba VOCAB_SIZE=65536
+make train-2b DATA_DIR=data/processed/yoruba
 python -m jagx.local --doctor
 python -m jagx.local --chat
 ```
