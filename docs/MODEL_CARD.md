@@ -1,77 +1,58 @@
-# Model card — `jagx-nano-2.6m`
+# Model status — JagX Native 2B
 
-## Summary
+## Target model
 
-`jagx-nano-2.6m` is a 3.15M-parameter decoder-only transformer trained from
-scratch on a synthetic smoke-test corpus. It exists to prove that the JagX AI
-2.6 stack — tokenizer, data pipeline, training loop, evaluation harness,
-inference server — works end to end and is reproducible.
+JagX 2B Native is the next JagX/JRILICENSE foundation-model target, trained
+from random initialization with JagX-owned code and approved datasets.
 
-**It is not a frontier model and does not compete with one.** It is the first
-rung of the ladder described in the README.
+| Property | Target |
+|---|---:|
+| Parameters | 2,013,382,656 |
+| Layers | 28 |
+| Hidden width | 2,048 |
+| Attention heads | 16 |
+| SwiGLU width | 8,192 |
+| Vocabulary | 65,536 |
+| Initial context | 2,048 tokens |
+| Position encoding | RoPE |
+| Normalization | RMSNorm |
+| Output embeddings | tied |
+| Training | BF16, gradient checkpointing |
 
-## Details
+Configuration: `configs/jagx-2b-native.json`.
 
-| | |
-|---|---|
-| Developed by | JagX / JRILICENSE |
-| Release date | 2026-12-02 |
-| Version | 2.6.0 |
-| Type | decoder-only transformer (causal LM) |
-| Parameters | 3,147,456 |
-| Layers | 4 |
-| d_model | 192 |
-| Heads | 6 (head dim 32) |
-| FFN | SwiGLU, d_ff = 768 |
-| Norm | RMSNorm (pre-norm) |
-| Positions | RoPE |
-| Context | 256 tokens |
-| Vocab | 4,096 |
-| Precision | float32 |
-| License | MIT |
+## Status — not trained yet
 
-## Intended use
+The repository contains the architecture configuration and a unit test for its
+calculated parameter count. It does not yet contain a trained 2B checkpoint.
+The current small checkpoint is retained only for smoke tests and software
+development. Do not infer capability from parameter count.
 
-* Reference implementation and regression baseline for the JagX AI stack.
-* Verifying that training, evaluation and serving work on a given machine.
-* Teaching/demonstrating a full LM pipeline.
+## Independence
 
-## Out-of-scope use
+The native runtime does not use OpenAI, Anthropic, Gemini, Claude, Qwen, Llama,
+or another existing AI model as a backup, teacher or inference provider.
+JagX's own application API key, where configured, authenticates access to
+JagX and is never sent to another model service.
 
-* Any production question answering, coding, translation or agentic task.
-* Anything requiring factual accuracy beyond the 10 facts in the training set.
-* Safety-critical decisions.
-* Claims of parity with GPT-class, Claude-class or any frontier model.
+## Intended data
 
-## Training
+Only licensed or otherwise explicitly permitted data with recorded provenance.
+African languages including Yoruba, Hausa, Igbo and Nigerian Pidgin are
+priorities alongside broad world-language coverage. Native-speaker review is
+required before claiming language quality.
 
-* Data: `synthetic` corpus, 20,000 documents, 75,470 train tokens
-  (see `docs/DATA_CARD.md`).
-* Objective: next-token prediction, cross-entropy.
-* Optimiser: AdamW, lr 3e-3 with 100-step warmup and cosine decay to 3e-4.
-* Steps: 1500, batch 16, sequence length 256.
-* Hardware: 1 vCPU, CPU-only, single thread.
-* Seeds: 1337 (fixed).
+## Training and evaluation still required
 
-## Evaluation
-
-See `docs/EVAL_RESULTS.md` for measured numbers, the exact eval set, hardware
-and date. Headline: the model learns the synthetic distribution well
-(low held-out perplexity) and solves in-distribution arithmetic, but it does
-**not** generalise to unseen facts or open-domain questions.
+- Distributed multi-GPU training and recovery.
+- Large audited corpus and tokenizer evaluation.
+- Full pretraining from random initialization.
+- Instruction tuning on approved human-created data.
+- Held-out reasoning, knowledge, mathematics, coding and multilingual tests.
+- Safety, privacy, memorization and misuse evaluations.
 
 ## Limitations
 
-* Trained on ~75k tokens of templated text — it has essentially no world
-  knowledge.
-* 256-token context.
-* No instruction tuning, no RLHF, no safety tuning.
-* Will produce confident nonsense outside its training distribution.
-* English-only, ASCII-heavy vocabulary.
-
-## Ethical considerations
-
-The model is too small to be useful for harm, but the *stack* is not: anyone
-can point `--source file` at a real corpus and train a larger model. Data
-filtering, PII removal and safety evaluation are **not** implemented here and
-must be added before any real deployment. See `docs/WHAT_IS_NOT_DONE.md`.
+Until those steps are complete, JagX 2B is an architecture target, not a
+production assistant. No claim of frontier-level intelligence, factual
+reliability or parity with other systems is made.
