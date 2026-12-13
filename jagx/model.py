@@ -19,6 +19,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 from .config import ModelConfig
 
@@ -152,7 +153,7 @@ class JagXModel(nn.Module):
         x = self.tok_emb(idx)
         for block in self.blocks:
             if self.training and self.cfg.gradient_checkpointing:
-                x = torch.utils.checkpoint.checkpoint(
+                x = checkpoint(
                     block, x, cos, sin, use_reentrant=False
                 )
             else:
