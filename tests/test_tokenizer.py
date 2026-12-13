@@ -1,5 +1,7 @@
 """Tokenizer tests: round-trip, determinism, special tokens."""
 
+from collections import Counter
+
 from jagx.tokenizer import BPETokenizer
 
 
@@ -88,3 +90,37 @@ def test_tokenizer_reaches_requested_vocab_when_corpus_supports_it():
     corpus = ["JagX and JRILICENSE build native intelligence. " * 200] * 8
     tokenizer = BPETokenizer.train(corpus, vocab_size=300)
     assert tokenizer.vocab_size == 300
+
+
+def _reference_train(texts, vocab_size):
+    documents = [list(text.encode("utf-8")) for text in texts if text]
+    merges = {}
+    for _ in range(vocab_size - 259):
+        counts = Counter()
+        for document in documents:
+            counts.update(zip(document, document[1:]))
+        if not counts:
+            break
+        pair, frequency = counts.most_common(1)[0]
+        if frequency < 2:
+            break
+        new_id = 256 + len(merges)
+        merges[pair] = new_id
+        merged_documents = []
+        for document in documents:
+            output = []
+            index = 0
+            while index < len(document):
+                if index < len(document) - 1 and (document[index], document[index + 1]) == pair:
+                    output.append(new_id)
+                    index += 2
+                else:
+                    output.append(document[index])
+                    index += 1
+            merged_documents.append(output)
+        documents = merged_documents
+    return merges
+
+
+def test_heap_training_matches_reference_bpe_merges():
+    assert BPETokenizer.train(CORPUS, vocab_size=400).merges == _reference_train(CORPUS, 400)
