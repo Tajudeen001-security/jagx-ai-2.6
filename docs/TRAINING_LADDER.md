@@ -55,3 +55,8 @@ Build JagX-owned instruction tuning, planning, memory, retrieval, vision,
 speech, OCR and video components. Each capability needs JagX-owned weights
 where learned perception/generation is involved, plus separate evaluations.
 No remote AI provider is a fallback.
+
+The 2B configuration requires at least 40 billion training tokens before it
+will allocate the model. This is a rough compute-optimal planning floor, not
+a guarantee of quality. The current in-memory multilingual corpus builder
+cannot yet produce this scale; build the streaming, sharded data factory first.
