@@ -87,7 +87,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Prepare a balanced JagX multilingual corpus")
     parser.add_argument("--manifest", nargs="+", required=True, help="audited JSON manifests")
     parser.add_argument("--out", default="data/processed/multilingual")
-    parser.add_argument("--vocab-size", type=int, default=1024)
+    parser.add_argument("--vocab-size", type=int, default=65536)
     parser.add_argument("--max-chars-per-language", type=int, default=25_000)
     parser.add_argument("--val-fraction", type=float, default=0.05)
     parser.add_argument("--seed", type=int, default=1337)
