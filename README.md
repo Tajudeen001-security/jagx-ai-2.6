@@ -113,3 +113,8 @@ Tests cover the model, tokenizer, dataset audit, multilingual splitting, native 
 ## License
 
 MIT — see [LICENSE](LICENSE). Copyright (c) 2026 JagX / JRILICENSE.
+**Data-volume gate:** the 2B profile requires at least 40 billion audited
+training tokens before it will allocate model weights. The current multilingual
+builder is still a small in-memory preparation tool; the scalable streaming
+data factory is a required next milestone. A 2B run is intentionally blocked
+until that dataset exists.
