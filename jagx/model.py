@@ -1,4 +1,4 @@
-"""Decoder-only transformer, modern architecture, small enough for CPU.
+"""Native decoder-only transformer for JagX smoke tests and the 2B target.
 
 Components (all standard, no exotic tricks):
   * RMSNorm (pre-norm)
