@@ -67,6 +67,7 @@ class BPETokenizer:
                 links[-1] = -1
 
         positions: dict[tuple[int, int], set[tuple[int, int]]] = defaultdict(set)
+        position_heaps: dict[tuple[int, int], list[tuple[int, int]]] = defaultdict(list)
         counts: dict[tuple[int, int], int] = defaultdict(int)
         versions: dict[tuple[int, int], int] = defaultdict(int)
         heap: list[tuple[int, int, int, int, int, int]] = []
@@ -75,7 +76,12 @@ class BPETokenizer:
             versions[pair] += 1
             count = counts.get(pair, 0)
             if count > 0:
-                first_doc, first_index = min(positions[pair])
+                first_heap = position_heaps[pair]
+                while first_heap and first_heap[0] not in positions[pair]:
+                    heapq.heappop(first_heap)
+                if not first_heap:
+                    return
+                first_doc, first_index = first_heap[0]
                 heapq.heappush(
                     heap,
                     (-count, first_doc, first_index, pair[0], pair[1], versions[pair]),
@@ -84,9 +90,12 @@ class BPETokenizer:
         for doc_id, document in enumerate(values):
             for index in range(len(document) - 1):
                 pair = (document[index], document[index + 1])
-                positions[pair].add((doc_id, index))
+                location = (doc_id, index)
+                positions[pair].add(location)
+                position_heaps[pair].append(location)
                 counts[pair] += 1
         for pair in list(counts):
+            heapq.heapify(position_heaps[pair])
             publish(pair)
 
         def remove_pair(pair: tuple[int, int], doc_id: int, index: int) -> None:
@@ -102,6 +111,7 @@ class BPETokenizer:
             if location in positions[pair]:
                 return
             positions[pair].add(location)
+            heapq.heappush(position_heaps[pair], location)
             counts[pair] += 1
             publish(pair)
 
@@ -116,7 +126,8 @@ class BPETokenizer:
                     version == versions[pair]
                     and counts.get(pair, 0) == -negative_count
                     and positions[pair]
-                    and min(positions[pair]) == (first_doc, first_index)
+                    and position_heaps[pair]
+                    and position_heaps[pair][0] == (first_doc, first_index)
                 ):
                     selected = pair
                     break
