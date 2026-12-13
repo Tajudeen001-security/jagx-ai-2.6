@@ -44,6 +44,8 @@ required before claiming language quality.
 
 ## Training and evaluation still required
 
+The training profile requires at least 40 billion audited training tokens and a BF16-capable CUDA GPU with 70 GiB free VRAM. The current in-memory corpus builder cannot produce this scale yet; a streaming data factory and distributed training implementation are required before pretraining.
+
 - Distributed multi-GPU training and recovery.
 - Large audited corpus and tokenizer evaluation.
 - Full pretraining from random initialization.
