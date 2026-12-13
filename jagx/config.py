@@ -19,6 +19,17 @@ class ModelConfig:
     dropout: float = 0.1
     tie_weights: bool = True
     norm_eps: float = 1e-5
+    gradient_checkpointing: bool = False
+
+    def __post_init__(self) -> None:
+        if min(self.vocab_size, self.d_model, self.n_layers, self.n_heads, self.d_ff, self.max_seq_len) <= 0:
+            raise ValueError("model dimensions must be positive")
+        if self.d_model % self.n_heads != 0:
+            raise ValueError("d_model must be divisible by n_heads")
+        if (self.d_model // self.n_heads) % 2 != 0:
+            raise ValueError("attention head dimension must be even for RoPE")
+        if not 0.0 <= self.dropout < 1.0:
+            raise ValueError("dropout must be in [0, 1)")
 
     def num_params(self) -> int:
         """Return the exact parameter count for JagXModel's current architecture."""
@@ -66,6 +77,16 @@ class TrainConfig:
     early_stop_patience: int = 3
     device: str = "cpu"
     out_dir: str = "runs/jagx-nano-2.6m"
+    precision: str = "fp32"
+    min_cuda_memory_gb: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.precision not in {"fp32", "bf16"}:
+            raise ValueError("precision must be fp32 or bf16")
+        if self.min_cuda_memory_gb < 0:
+            raise ValueError("min_cuda_memory_gb cannot be negative")
+        if min(self.batch_size, self.grad_accum, self.max_steps, self.eval_interval, self.eval_batches, self.log_interval) <= 0:
+            raise ValueError("training counts must be positive")
 
     def to_dict(self) -> dict:
         return asdict(self)
