@@ -64,6 +64,7 @@ multilingual-train: multilingual-data
 
 train-2b:
 	$(PY) -m jagx.train --config configs/jagx-2b-native.json --data-dir $(DATA_DIR)
+	$(PY) -m jagx.benchmark --checkpoint runs/jagx-2b-native/checkpoint.pt --tokenizer $(DATA_DIR)/tokenizer.json --device cuda
 
 own-train: audit-corpus validate-corpus
 	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)
@@ -80,7 +81,7 @@ game-godot:
 	$(PY) -m jagx.gamekit --workspace ./projects $(NAME)
 
 eval:
-	$(PY) -m jagx.benchmark --adapter jagx
+	$(PY) -m jagx.benchmark
 
 serve:
 	$(PY) -m uvicorn jagx.server:app --host 127.0.0.1 --port 8000
