@@ -15,7 +15,7 @@ configure_threads()
 
 import torch
 from .config import ModelConfig, TrainConfig
-from .data import batch_iterator, load_shard
+from .data import batch_iterator, load_shards
 from .model import JagXModel
 from .tokenizer import BPETokenizer
 
@@ -90,8 +90,8 @@ def train(
     np.random.seed(tcfg.seed)
 
     data_dir = Path(data_dir)
-    train_ids = load_shard(data_dir / "train.bin")
-    val_ids = load_shard(data_dir / "val.bin")
+    train_ids = load_shards(data_dir, "train")
+    val_ids = load_shards(data_dir, "val")
     tokenizer = BPETokenizer.load(data_dir / "tokenizer.json")
     if tokenizer.vocab_size != mcfg.vocab_size:
         raise RuntimeError(
@@ -99,18 +99,18 @@ def train(
             f"model vocabulary ({mcfg.vocab_size}). Rebuild the corpus tokenizer "
             "with the exact model vocab_size before training."
         )
-    if train_ids.size <= mcfg.max_seq_len + 1 or val_ids.size <= mcfg.max_seq_len + 1:
+    if len(train_ids) <= mcfg.max_seq_len + 1 or len(val_ids) <= mcfg.max_seq_len + 1:
         raise RuntimeError(
             f"Training and validation shards must each contain more than "
             f"{mcfg.max_seq_len + 1} tokens before model allocation."
         )
-    if train_ids.size < tcfg.min_train_tokens:
+    if len(train_ids) < tcfg.min_train_tokens:
         raise RuntimeError(
-            f"Insufficient training tokens: {train_ids.size:,} available; "
+            f"Insufficient training tokens: {len(train_ids):,} available; "
             f"this configuration requires at least {tcfg.min_train_tokens:,}. "
             "Expand the audited corpus before starting pretraining."
         )
-    if int(train_ids.max()) >= mcfg.vocab_size or int(val_ids.max()) >= mcfg.vocab_size:
+    if train_ids.max() >= mcfg.vocab_size or val_ids.max() >= mcfg.vocab_size:
         raise RuntimeError("Dataset shard contains token IDs outside the model vocabulary.")
 
     out = Path(tcfg.out_dir)
@@ -121,7 +121,7 @@ def train(
     model = JagXModel(mcfg).to(device)
     n_params = model.num_params()
     print(f"[jagx] native parameters: {n_params:,}  device={device} precision={tcfg.precision}")
-    print(f"[jagx] train tokens: {train_ids.size:,}  validation tokens: {val_ids.size:,}")
+    print(f"[jagx] train tokens: {len(train_ids):,}  validation tokens: {len(val_ids):,}")
 
     decay, no_decay = [], []
     for _, parameter in model.named_parameters():

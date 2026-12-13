@@ -1,4 +1,4 @@
-.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b
+.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b streaming-data
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -13,6 +13,7 @@ LANGUAGE_CHAR_BUDGET ?= 25000
 VOCAB_SIZE ?= 4096
 CHECKPOINT ?= runs/jagx-nano-2.6m/checkpoint.pt
 TOKENIZER ?= $(DATA_DIR)/tokenizer.json
+ALLOWED_LICENSES ?=
 
 help:
 	@echo "JagX Intelligence — local-first training and inference"
@@ -23,17 +24,10 @@ help:
 	@echo "  make own-train CORPUS=... LANGUAGE=yo SOURCE=... LICENSE=...  full audited training"
 	@echo "  make eval          run the local JagX benchmark"
 	@echo "  make serve         start the inference server"
-	@echo "  make local-doctor  inspect laptop resources and local model files"
-	@echo "  make local-chat    start offline terminal chat"
-	@echo "  make local-serve   start loopback-only local browser server"
-	@echo "  make dev-web NAME=my-site  create offline website starter"
-	@echo "  make dev-python NAME=my-tool  create offline Python starter"
-	@echo "  make multilingual-data MANIFESTS='yo.json ha.json ig.json'  build balanced language shards"
-	@echo "  make multilingual-train MANIFESTS='...'  prepare and train the selected native model"
-	@echo "  make train-2b DATA_DIR=data/processed/multilingual  train 2B on qualified GPU hardware"
-	@echo "  make workstation-tools  detect local creative/developer tools"
+	@echo "  make multilingual-data MANIFESTS='yo.json ha.json ig.json'  legacy small-corpus builder"
+	@echo "  make streaming-data MANIFESTS='...' TOKENIZER=... ALLOWED_LICENSES='CC0'  stream audited shards"
+	@echo "  make train-2b DATA_DIR=data/processed/jagx-streaming  train 2B on qualified GPU hardware"
 	@echo "  make test          run the test suite"
-	@echo "  make pipeline      synthetic data -> train -> eval"
 	@echo "  make clean         remove generated training artifacts"
 
 install:
@@ -60,6 +54,10 @@ validate-corpus:
 multilingual-data:
 	@if [ -z "$(MANIFESTS)" ]; then echo "Set MANIFESTS to audited JSON manifest paths"; exit 2; fi
 	$(PY) -m jagx.multilingual --manifest $(MANIFESTS) --out $(DATA_DIR) --max-chars-per-language $(LANGUAGE_CHAR_BUDGET) --vocab-size $(VOCAB_SIZE)
+
+streaming-data:
+	@if [ -z "$(MANIFESTS)" ] || [ -z "$(ALLOWED_LICENSES)" ]; then echo "Set MANIFESTS and ALLOWED_LICENSES explicitly"; exit 2; fi
+	$(PY) -m jagx.streaming_corpus --manifest $(MANIFESTS) --tokenizer $(TOKENIZER) --out $(DATA_DIR) --allow-license $(ALLOWED_LICENSES)
 
 multilingual-train: multilingual-data
 	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
@@ -97,6 +95,12 @@ local-chat:
 
 local-serve:
 	$(PY) -m jagx.local --serve
+
+dev-web:
+	$(PY) -m jagx.devkit web $(NAME)
+
+dev-python:
+	$(PY) -m jagx.devkit python $(NAME)
 
 test:
 	$(PY) -m pytest -q
