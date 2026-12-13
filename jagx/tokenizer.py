@@ -119,10 +119,13 @@ class BPETokenizer:
             for doc_id, left_index in occurrences:
                 right_index = following[doc_id][left_index]
                 if right_index == -1:
+                    remove_pair(selected, doc_id, left_index)
                     continue
                 if not active[doc_id][left_index] or not active[doc_id][right_index]:
+                    remove_pair(selected, doc_id, left_index)
                     continue
                 if (values[doc_id][left_index], values[doc_id][right_index]) != selected:
+                    remove_pair(selected, doc_id, left_index)
                     continue
 
                 left_neighbor = previous[doc_id][left_index]
