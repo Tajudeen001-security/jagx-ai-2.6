@@ -3,311 +3,135 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b0d12">
+<meta name="color-scheme" content="dark">
 <title>JagX Intelligence</title>
 <style>
-:root{color-scheme:dark;--bg:#090c12;--panel:#111722;--panel2:#0c111a;--line:#273244;--text:#edf2fb;--muted:#96a3b8;--accent:#8a6cff;--accent2:#43c6ac;--danger:#ff8585}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#201c42 0%,transparent 65%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{width:min(920px,100%);margin:auto;padding:32px 18px 64px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}
-.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#9a7cff,#4c9bff);display:grid;place-items:center;font-weight:900;font-size:19px;color:white;box-shadow:0 8px 28px #6e56ff44}
-h1{font-size:22px;line-height:1.1;margin:0;letter-spacing:-.5px}.sub{color:var(--muted);font-size:13px;margin:5px 0 0}
-.status{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:6px 10px;border-radius:999px}
-.card{background:linear-gradient(180deg,#141b28,#101621);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 18px 60px #0003}
-label{display:block;color:var(--muted);font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;margin:0 0 7px}
-input,textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px 12px;font:inherit;outline:none}
-input:focus,textarea:focus,select:focus{border-color:#8a6cff}textarea{min-height:150px;resize:vertical}
-.keyrow{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end;margin-bottom:20px}.hint{color:var(--muted);font-size:12px;margin-top:6px}
-.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:20px}.tab,button{border:1px solid var(--line);border-radius:10px;background:#182131;color:var(--text);padding:9px 13px;font:inherit;font-weight:650;cursor:pointer}
-.tab[aria-selected=true],button.primary{background:var(--accent);border-color:var(--accent);color:white}.tab:focus-visible,button:focus-visible{outline:2px solid white;outline-offset:2px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{margin-bottom:15px}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.check{display:flex;gap:9px;align-items:center;color:var(--muted);font-size:13px}.check input{width:auto}
-.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px}.actions button{min-width:130px}.secondary{background:transparent}
-.output{margin-top:20px;border-top:1px solid var(--line);padding-top:18px}.output h2{font-size:14px;margin:0 0 10px}.answer{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:15px;min-height:70px}
-.sources{display:grid;gap:8px;margin-top:12px}.source{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.source a{color:#b6a7ff;text-decoration:none;font-weight:650}.source p{margin:5px 0 0;color:var(--muted);font-size:13px}
-.preview{max-width:100%;max-height:280px;display:block;border-radius:12px;margin-top:10px;border:1px solid var(--line)}
-.note{font-size:12px;color:var(--muted);margin:18px 2px 0}.error{color:var(--danger)}.hidden{display:none!important}
-@media(max-width:640px){main{padding:22px 13px 40px}.card{padding:15px}.grid,.keyrow{grid-template-columns:1fr}.actions{align-items:stretch}.actions button{flex:1}}
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;color:#eef2f8;background:#090d14}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#1b2940 0,transparent 55%),#090d14}
+.shell{max-width:920px;margin:0 auto;padding:28px 18px 40px;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 2px 22px;border-bottom:1px solid #202a39}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#273b58,#111b2a);border:1px solid #3b4c65;font-weight:800;letter-spacing:-1px}
+h1{font-size:18px;margin:0;letter-spacing:.2px}
+.sub{font-size:12px;color:#91a0b4;margin-top:4px}
+.status{font-size:12px;color:#a9b7c9;border:1px solid #293648;padding:8px 11px;border-radius:99px;white-space:nowrap}
+.status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#d69b4d;margin-right:7px}
+.status.online:before{background:#51c69b}
+.hero{padding:34px 4px 18px}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#8fa4bf}
+h2{font-size:clamp(24px,5vw,36px);letter-spacing:-1px;margin:10px 0 8px}
+.hero p{margin:0;color:#9ba9bb;line-height:1.6;font-size:14px;max-width:680px}
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.pill{font-size:11px;color:#b7c6d8;border:1px solid #26364a;background:#111a27;padding:6px 9px;border-radius:7px}
+.chat{flex:1;min-height:280px;display:flex;flex-direction:column;gap:14px;padding:18px 2px}
+.welcome{margin:auto 0;text-align:center;color:#8291a5;padding:34px 16px}
+.welcome strong{display:block;color:#cbd5e2;font-size:15px;margin-bottom:8px}
+.message{max-width:84%;padding:13px 15px;border-radius:14px;line-height:1.6;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{align-self:flex-end;background:#1a2c43;border:1px solid #2b4564;color:#f1f5fb;border-bottom-right-radius:4px}
+.assistant{align-self:flex-start;background:#111925;border:1px solid #263244;color:#dbe4ef;border-bottom-left-radius:4px}
+.error{color:#ffb8a8}
+.composer{position:sticky;bottom:0;background:linear-gradient(180deg,transparent,#090d14 18%);padding:18px 0 0}
+form{display:flex;gap:10px;padding:10px;background:#111925;border:1px solid #2a394d;border-radius:16px;box-shadow:0 12px 40px #0005}
+textarea{flex:1;resize:vertical;min-height:46px;max-height:180px;border:0;outline:0;background:transparent;color:#f0f4fa;font:inherit;font-size:14px;padding:12px 8px}
+textarea::placeholder{color:#73839a}
+button{border:0;border-radius:11px;background:#d8e4f4;color:#101722;font-weight:700;padding:0 20px;min-width:84px;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+.foot{font-size:11px;color:#718096;text-align:center;padding:12px 0}
+@media(max-width:560px){.shell{padding:16px 13px 24px}.status{font-size:10px;padding:7px 8px}.message{max-width:94%}button{min-width:66px;padding:0 13px}}
 </style>
 </head>
 <body>
-<main>
+<div class="shell">
 <header>
- <div class="brand"><div class="mark" aria-hidden="true">JX</div><div><h1>JagX Intelligence</h1><p class="sub">One platform · specialist intelligence · multimodal tools</p></div></div>
- <span class="status" id="status">API not checked</span>
+  <div class="brand"><div class="mark">JX</div><div><h1>JagX Intelligence</h1><div class="sub">Independent model · JagX / JRILICENSE</div></div></div>
+  <div class="status" id="status">Checking native model</div>
 </header>
-<section class="card">
- <div class="keyrow">
-  <div><label for="apiKey">JagX client access key</label><input id="apiKey" type="password" autocomplete="off" placeholder="Enter your issued JagX API key"><div class="hint">Used for this page session only. Never enter your model-provider secret here.</div></div>
-  <button class="secondary" id="check" type="button">Check API</button>
- </div>
- <nav class="tabs" aria-label="Intelligence tools">
-  <button class="tab" type="button" data-mode="chat" aria-selected="true">AI Chat</button>
-  <button class="tab" type="button" data-mode="vision" aria-selected="false">Vision</button>
-  <button class="tab" type="button" data-mode="ocr" aria-selected="false">Image to Text</button>
-  <button class="tab" type="button" data-mode="document" aria-selected="false">Documents</button>
-  <button class="tab" type="button" data-mode="audio" aria-selected="false">Audio</button>
- </nav>
- <section id="chatPanel">
-  <div class="field"><label for="prompt">Ask JagX</label><textarea id="prompt" maxlength="20000" placeholder="Ask a question, request code help, or ask for a lesson...">Explain how solar energy can support rural communities in Nigeria.</textarea></div>
-  <div class="row">
-   <label class="check"><input id="web" type="checkbox"> Use Internet research (Research requests only)</label>
-   <div style="width:110px"><label for="tokens">Max tokens</label><input id="tokens" type="number" min="1" max="1024" value="512"></div>
-  </div>
- </section>
- <section id="imagePanel" class="hidden">
-  <div class="field"><label for="imageFile">Choose an image</label><input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp"><div class="hint">JPEG, PNG or WebP · maximum 5 MiB · upload only images you have permission to share.</div><img id="preview" class="preview hidden" alt="Selected image preview"></div>
-  <div class="field" id="visionPromptField"><label for="visionPrompt">What should JagX inspect?</label><textarea id="visionPrompt" maxlength="4000">Describe the visible objects and text. Separate observations from uncertainty.</textarea></div>
- </section>
- <section id="documentPanel" class="hidden">
-  <div class="field"><label for="documentFile">Choose a document</label><input id="documentFile" type="file" accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx,text/plain,text/markdown,text/csv,application/json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><div class="hint">TXT, Markdown, CSV or JSON up to 16,000 characters; PDF, DOCX or XLSX up to 5 MiB. PDF text extraction supports 20 pages; scanned-PDF OCR supports 5 pages and requires a vision model. Office extraction is limited to 16,000 characters, 20 sheets and 20,000 cells.</div></div>
-  <div class="field"><label><input id="pdfOcrMode" type="checkbox"> Use scanned-PDF OCR (vision model, up to 5 pages)</label></div>
-  <div class="field"><label for="documentInstruction">What should JagX do with it?</label><textarea id="documentInstruction" maxlength="2000">Summarize this document, identify its key points, and note any uncertainty.</textarea></div>
-  <div class="field"><label for="documentContent">Document text</label><textarea id="documentContent" maxlength="16000" placeholder="Choose a supported file or paste text here..."></textarea></div>
- </section>
- <section id="audioPanel" class="hidden">
-  <div class="field"><label for="audioFile">Choose an audio recording</label><input id="audioFile" type="file" accept=".wav,.mp3,.m4a,.webm,.ogg,.flac,audio/*"><div class="hint">WAV, MP3, M4A, WebM, OGG or FLAC · maximum 10 MiB. Upload only recordings you have permission to process.</div></div>
-  <div class="field"><label for="audioLanguage">Spoken language</label><select id="audioLanguage"><option value="">Auto-detect</option><option value="en">English</option><option value="yo">Yoruba</option><option value="ha">Hausa</option><option value="ig">Igbo</option><option value="pidgin">Nigerian Pidgin (provider-guided)</option></select><div class="hint">Language recognition and spoken replies depend on your configured models. Nigerian Pidgin is sent as transcription guidance rather than a guaranteed language code.</div></div>
-  <div class="field"><label for="speechText">Text to speak</label><textarea id="speechText" maxlength="4000" placeholder="Write or paste up to 4,000 characters for JagX to read aloud..."></textarea></div>
-  <div class="grid">
-   <div class="field"><label for="speechVoice">Voice identifier</label><input id="speechVoice" maxlength="64" value="alloy"></div>
-   <div class="field"><label for="speechFormat">Audio format</label><select id="speechFormat"><option value="mp3">MP3</option><option value="wav">WAV</option><option value="opus">Opus</option><option value="aac">AAC</option><option value="flac">FLAC</option></select></div>
-  </div>
-  <div class="row"><button class="secondary" id="speak" type="button">Generate speech</button><span class="hint">Uses the configured server-side voice model; generated audio is not stored.</span></div>
-  <audio id="speechPlayer" class="preview hidden" controls></audio>
-  <div class="output" style="margin-top:20px">
-   <h2>Voice conversation</h2>
-   <p class="hint">Talk to JagX using your device microphone. Recording starts only after you press Start; stop to send the clip for transcription. JagX will answer in text and speak the reply. Maximum 60 seconds per turn.</p>
-   <div class="row"><button class="primary" id="voiceStart" type="button">Start talking</button><button class="secondary" id="voiceStop" type="button" disabled>Stop and send</button><span id="voiceState" class="hint" aria-live="polite">Microphone off</span></div>
-   <div class="field" style="margin-top:14px"><label>What you said</label><div id="voiceTranscript" class="answer">Your transcript will appear here.</div></div>
-   <div class="field"><label>JagX voice reply</label><div id="voiceReply" class="answer">JagX's spoken response will appear here.</div></div>
-   <audio id="voicePlayer" class="preview hidden" controls></audio>
-  </div>
- </section>
- <div class="actions"><span class="hint" id="modeHint">Automatic routing selects a configured specialist when appropriate.</span><button class="primary" id="run" type="button">Send request</button></div>
- <section class="output" aria-live="polite"><h2>Response</h2><div class="answer" id="answer">Your result will appear here.</div><div class="sources" id="sources"></div><div class="hint" id="meta"></div></section>
+<section class="hero">
+  <div class="eyebrow">Native inference</div>
+  <h2>Intelligence, built by JagX.</h2>
+  <p>This interface talks only to the JagX model checkpoint loaded by this server. There is no external AI provider, model API key, or automatic fallback.</p>
+  <div class="meta"><span class="pill" id="model">JagX native model</span><span class="pill" id="params">Parameter count pending</span><span class="pill">No hosted AI fallback</span></div>
 </section>
-
-<section style="margin:24px 0;padding:18px;border:1px solid var(--border,#444);border-radius:14px">
- <h2>Local workstation tools</h2>
- <p class="hint">Available only when this page is opened from JagX running on your own computer. Actions that change files, edit media or download files require a separate confirmation.</p>
- <div class="field"><label for="localAction">Tool action</label><select id="localAction"><option value="tools.list">List installed tools</option><option value="workspace.tree">List workspace files</option><option value="workspace.read">Read a workspace file</option><option value="project.create">Create a website or Python project</option><option value="game.godot.create">Create a Godot game starter</option><option value="video.probe">Inspect a video</option><option value="video.trim">Trim a video</option><option value="video.convert">Convert a video</option><option value="video.extract_audio">Extract video audio</option><option value="video.resize">Resize a video</option><option value="internet.download">Download an approved file</option></select></div>
- <div class="field"><label for="localArgs">Arguments (JSON)</label><textarea id="localArgs" rows="5" spellcheck="false">{}</textarea><p class="hint">Example for a website: {"root":"./projects","name":"my-site","template":"web"}</p></div>
- <div class="row"><button class="secondary" id="localPropose" type="button">Prepare action</button><button class="primary" id="localApprove" type="button" disabled>Approve and run</button></div>
- <div id="localToolStatus" class="answer" aria-live="polite">No local action prepared.</div>
-</section>
-
-<p class="note">The local 3.15M-parameter nano model is an experimental training baseline, not a frontier assistant. Hosted chat, web research, vision, OCR and audio transcription require the corresponding server-side provider settings. The API key field does not store your key.</p>
+<main class="chat" id="chat" aria-live="polite">
+  <div class="welcome" id="welcome"><strong>Start a conversation</strong>Your messages are processed by the locally loaded JagX checkpoint.</div>
 </main>
+<div class="composer">
+  <form id="form">
+    <textarea id="prompt" rows="2" placeholder="Message JagX..." aria-label="Message JagX"></textarea>
+    <button id="send" type="submit">Send</button>
+  </form>
+  <div class="foot">Your chat stays in this page session. Refreshing clears the conversation.</div>
+</div>
+</div>
 <script>
 const $=id=>document.getElementById(id);
-let mode="chat", imageDataUrl="", documentFilename="notes.txt", pdfBase64="", officeBase64="", audioBase64="";
-function setMode(next){
- mode=next;
- document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.mode===mode)));
- $("chatPanel").classList.toggle("hidden",mode!=="chat");
- $("imagePanel").classList.toggle("hidden",mode!=="vision"&&mode!=="ocr");
- $("documentPanel").classList.toggle("hidden",mode!=="document");
- $("audioPanel").classList.toggle("hidden",mode!=="audio");
- $("visionPromptField").classList.toggle("hidden",mode==="ocr");
- $("run").textContent=mode==="chat"?"Send request":mode==="vision"?"Analyze image":mode==="ocr"?"Extract text":mode==="audio"?"Transcribe audio":"Analyze document";
- $("modeHint").textContent=mode==="chat"?"Automatic routing selects a configured specialist when appropriate.":mode==="vision"?"Image analysis uses your configured vision model.":mode==="ocr"?"OCR asks the vision model to transcribe visible text.":mode==="audio"?"Upload an audio recording for speech-to-text transcription.":"Upload or paste a supported text document for analysis.";
+const chat=$("chat");
+let history=[];
+function addMessage(role,text,error=false){
+  const node=document.createElement("div");
+  node.className="message "+(role==="user"?"user":"assistant")+(error?" error":"");
+  node.textContent=text;
+  chat.appendChild(node);
+  node.scrollIntoView({block:"nearest",behavior:"smooth"});
 }
-document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
-$("imageFile").addEventListener("change",()=>{
- const file=$("imageFile").files[0];imageDataUrl="";
- $("preview").classList.add("hidden");
- if(!file)return;
- if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){$("answer").textContent="Choose a JPEG, PNG or WebP image no larger than 5 MiB.";return;}
- const reader=new FileReader();
- reader.onload=()=>{imageDataUrl=String(reader.result);$("preview").src=imageDataUrl;$("preview").classList.remove("hidden");};
- reader.onerror=()=>{$("answer").textContent="The image could not be read from this device.";};
- reader.readAsDataURL(file);
-});
-function headers(){const key=$("apiKey").value.trim();if(!key)throw new Error("Enter your JagX client access key first.");return {"Content-Type":"application/json","X-JagX-API-Key":key};}
-async function checkApi(){
- $("status").textContent="Checking…";
- try{
-  const r=await fetch("/health");const j=await r.json();
-  if(j.status!=="ok"){$("status").textContent="Local model unavailable";$("status").title=j.error||"";return;}
-  const key=$("apiKey").value.trim();
-  if(!key){$("status").textContent="Local model online · sign in for hosted AI";return;}
-  const auth=await fetch("/v1/intelligence/me",{headers:{"X-JagX-API-Key":key}});
-  const identity=await auth.json();
-  $("status").textContent=auth.ok?"Authenticated · "+identity.user_id:"Local online · key not accepted";
- }catch{$("status").textContent="Server unreachable";}
+async function checkHealth(){
+  try{
+    const response=await fetch("/health");
+    const data=await response.json();
+    if(data.status==="ok"){
+      $("status").textContent="Native model online";
+      $("status").classList.add("online");
+      $("model").textContent=data.model||"JagX native";
+      $("params").textContent=Number(data.params||0).toLocaleString()+" parameters";
+    }else{
+      $("status").textContent="Native model unavailable";
+      $("model").textContent="Checkpoint not loaded";
+      $("params").textContent="No external fallback";
+    }
+  }catch(_){
+    $("status").textContent="Server unavailable";
+    $("model").textContent="JagX server offline";
+  }
 }
-$("documentFile").addEventListener("change",async()=>{
- const file=$("documentFile").files[0];pdfBase64="";officeBase64="";if(!file)return;
- const allowed=[".txt",".md",".csv",".json",".pdf",".docx",".xlsx"];
- const ext=file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
- const isPdf=ext===".pdf";
- if(!allowed.includes(ext)||file.size>((isPdf||ext===".docx"||ext===".xlsx")?5*1024*1024:1024*1024)){$("answer").textContent="Choose TXT, MD, CSV or JSON (1 MiB max), or PDF, DOCX or XLSX (5 MiB max).";return;}
- try{
-  if(isPdf||ext===".docx"||ext===".xlsx"){
-   const reader=new FileReader();
-   reader.onload=()=>{const encoded=String(reader.result).split(",")[1]||"";documentFilename=file.name;$("documentContent").value="";if(isPdf){pdfBase64=encoded;$("answer").textContent="PDF selected. Choose scanned-PDF OCR if the pages are images or contain no selectable text.";}else{officeBase64=encoded;$("answer").textContent=ext.toUpperCase()+" selected. JagX will extract document text and spreadsheet values/formulas without executing macros or formulas.";}};
-   reader.onerror=()=>{$("answer").textContent="The selected document could not be read from this device.";};
-   reader.readAsDataURL(file);
-   return;
+$("form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const prompt=$("prompt").value.trim();
+  if(!prompt)return;
+  $("welcome")?.remove();
+  addMessage("user",prompt);
+  history.push({role:"user",content:prompt});
+  $("prompt").value="";
+  $("send").disabled=true;
+  $("send").textContent="...";
+  const pending=document.createElement("div");
+  pending.className="message assistant";
+  pending.textContent="JagX is thinking…";
+  chat.appendChild(pending);
+  try{
+    const response=await fetch("/v1/chat",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({messages:history,max_new_tokens:256,temperature:0.4})
+    });
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||"Native JagX request failed.");
+    const answer=data.message?.content||data.text||"JagX returned an empty response.";
+    pending.textContent=answer;
+    history.push({role:"assistant",content:answer});
+  }catch(error){
+    pending.textContent=error.message||"JagX could not complete this request.";
+    pending.classList.add("error");
+  }finally{
+    $("send").disabled=false;
+    $("send").textContent="Send";
+    $("prompt").focus();
   }
-  pdfBase64="";
-  const value=await file.text();
-  if(value.length>16000){$("answer").textContent="This first release accepts up to 16,000 characters. Paste a shorter excerpt to continue.";return;}
-  documentFilename=file.name;$("documentContent").value=value;
- }catch{$("answer").textContent="The document could not be read from this device.";}
 });
-
-$("audioFile").addEventListener("change",()=>{
- const file=$("audioFile").files[0];audioBase64="";if(!file)return;
- const ext=file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
- if(![".wav",".mp3",".m4a",".webm",".ogg",".flac"].includes(ext)||file.size>10*1024*1024){$("answer").textContent="Choose WAV, MP3, M4A, WebM, OGG or FLAC audio no larger than 10 MiB.";return;}
- const reader=new FileReader();
- reader.onload=()=>{audioBase64=String(reader.result).split(",")[1]||"";documentFilename=file.name;$("answer").textContent="Audio selected. Press Transcribe audio to send it to the configured speech model.";};
- reader.onerror=()=>{$("answer").textContent="The audio file could not be read from this device.";};
- reader.readAsDataURL(file);
+$("prompt").addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();$("form").requestSubmit();}
 });
-function selectedAudioLanguage(){const select=$("audioLanguage");const label=select.options[select.selectedIndex]?.textContent||"";const value=select.value;if(value==="pidgin")return {language:null,prompt:"The speaker may be using Nigerian Pidgin. Transcribe faithfully in the original wording; do not translate into Standard English unless asked."};return {language:value||null,prompt:null};}
-let speechObjectUrl="",voiceObjectUrl="",voiceRecorder=null,voiceStream=null,voiceChunks=[],voiceMime="",voiceTimer=null;
-function stopVoiceTracks(){if(voiceTimer)clearTimeout(voiceTimer);voiceTimer=null;if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null;}}
-$("voiceStart").addEventListener("click",async()=>{
- const start=$("voiceStart"),stop=$("voiceStop");
- if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){
-  $("voiceState").textContent="This browser does not support microphone recording. Try a recent Chrome browser.";return;
- }
- start.disabled=true;$("voiceState").textContent="Requesting microphone permission…";
- try{
-  voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-  const candidates=["audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/ogg","audio/mp4"];
-  voiceMime=candidates.find(type=>MediaRecorder.isTypeSupported(type))||"";
-  voiceRecorder=voiceMime?new MediaRecorder(voiceStream,{mimeType:voiceMime}):new MediaRecorder(voiceStream);
-  voiceChunks=[];
-  voiceRecorder.addEventListener("dataavailable",event=>{if(event.data?.size)voiceChunks.push(event.data);});
-  voiceRecorder.addEventListener("stop",async()=>{
-   stopVoiceTracks();start.disabled=false;stop.disabled=true;
-   $("voiceState").textContent="Uploading recording for transcription…";
-   try{
-    const blob=new Blob(voiceChunks,{type:voiceRecorder.mimeType||voiceMime||"audio/webm"});
-    if(!blob.size)throw new Error("No audio was captured. Try speaking again.");
-    if(blob.size>10*1024*1024)throw new Error("Recording exceeds the 10 MiB upload limit.");
-    const mime=blob.type.toLowerCase();
-    const ext=mime.includes("ogg")?"ogg":mime.includes("mp4")?"m4a":"webm";
-    const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error("Could not read the recording."));reader.readAsDataURL(blob);});
-    const audioBase64=dataUrl.split(",")[1]||"";
-    const auth=headers();
-    const transcribed=await fetch("/v1/intelligence/audio/transcriptions",{method:"POST",headers:auth,body:JSON.stringify({filename:"jagx-voice."+ext,audio_base64:audioBase64,...selectedAudioLanguage()})});
-    const transcriptData=await transcribed.json();if(!transcribed.ok)throw new Error(transcriptData.detail||"Speech transcription failed.");
-    const transcript=(transcriptData.text||"").trim();if(!transcript)throw new Error("No speech was recognized. Please try again.");
-    $("voiceTranscript").textContent=transcript;$("voiceState").textContent="Thinking…";
-    const chat=await fetch("/v1/intelligence/chat",{method:"POST",headers:auth,body:JSON.stringify({prompt:"Reply naturally and conversationally to this spoken message.\n\nUser said: "+transcript,max_tokens:512,temperature:0.3,use_web:false,web_limit:5})});
-    const chatData=await chat.json();if(!chat.ok)throw new Error(chatData.detail||"JagX could not generate a reply.");
-    const reply=chatData.message?.content||"";if(!reply.trim())throw new Error("JagX returned an empty reply.");
-    $("voiceReply").textContent=reply;$("voiceState").textContent="Generating spoken reply…";
-    const spoken=await fetch("/v1/intelligence/audio/speech",{method:"POST",headers:auth,body:JSON.stringify({text:reply.slice(0,4000),voice:$("speechVoice").value.trim()||"alloy",response_format:"mp3"})});
-    if(!spoken.ok){let detail="JagX replied in text, but voice generation failed.";try{const err=await spoken.json();detail=err.detail||detail;}catch{}throw new Error(detail);}
-    const audioBlob=await spoken.blob();if(!audioBlob.size)throw new Error("JagX replied, but the voice provider returned empty audio.");
-    if(voiceObjectUrl)URL.revokeObjectURL(voiceObjectUrl);
-    voiceObjectUrl=URL.createObjectURL(audioBlob);$("voicePlayer").src=voiceObjectUrl;$("voicePlayer").classList.remove("hidden");
-    $("voiceState").textContent="Reply ready. Playing audio…";
-    try{await $("voicePlayer").play();$("voiceState").textContent="Voice conversation ready.";}catch{$("voiceState").textContent="Reply ready. Tap Play to hear JagX.";}
-   }catch(error){$("voiceState").textContent=error.message;}
-  },{once:true});
-  voiceRecorder.start(500);stop.disabled=false;start.disabled=true;
-  $("voiceState").textContent="Recording — microphone is active. Stop when finished.";
-  voiceTimer=setTimeout(()=>{if(voiceRecorder?.state==="recording")voiceRecorder.stop();},60000);
- }catch(error){stopVoiceTracks();start.disabled=false;stop.disabled=true;$("voiceState").textContent=error.name==="NotAllowedError"?"Microphone permission was denied. Enable it in your browser settings to use voice conversations.":error.message||"Could not start microphone recording.";}
-});
-$("voiceStop").addEventListener("click",()=>{
- if(voiceRecorder?.state==="recording"){$("voiceState").textContent="Stopping recording…";voiceRecorder.stop();}
-});
-$("speak").addEventListener("click",async()=>{
- const button=$("speak");button.disabled=true;$("answer").textContent="Generating speech…";
- try{
-  const text=$("speechText").value.trim();if(!text)throw new Error("Enter text to speak first.");
-  const response=await fetch("/v1/intelligence/audio/speech",{
-   method:"POST",headers:headers(),
-   body:JSON.stringify({text,voice:$("speechVoice").value.trim()||"alloy",response_format:$("speechFormat").value})
-  });
-  if(!response.ok){let detail="Speech synthesis could not be completed.";try{const error=await response.json();detail=error.detail||detail;}catch{}throw new Error(detail);}
-  const blob=await response.blob();if(!blob.size)throw new Error("The speech provider returned an empty audio file.");
-  if(speechObjectUrl)URL.revokeObjectURL(speechObjectUrl);
-  speechObjectUrl=URL.createObjectURL(blob);$("speechPlayer").src=speechObjectUrl;
-  $("speechPlayer").classList.remove("hidden");$("answer").textContent="Speech generated. Use the audio player below to listen.";
- }catch(error){$("answer").textContent=error.message;$("answer").classList.add("error");}
- finally{button.disabled=false;}
-});
-$("check").addEventListener("click",checkApi);
-$("run").addEventListener("click",async()=>{
- const btn=$("run");btn.disabled=true;$("answer").textContent="Working…";$("sources").replaceChildren();$("meta").textContent="";
- const started=performance.now();$("answer").classList.remove("error");
- try{
-  const localChat=mode==="chat"&&!$("apiKey").value.trim();
-  const h=localChat?{"Content-Type":"application/json"}:headers();let endpoint,body;
-  if(mode==="chat"){
-   const prompt=$("prompt").value.trim();if(!prompt)throw new Error("Enter a prompt.");
-   if(localChat){if($("web").checked)throw new Error("Web research requires a hosted JagX API key. Turn off web research to chat privately with the local model.");endpoint="/v1/chat";body={messages:[{role:"user",content:prompt}],max_new_tokens:Number($("tokens").value),temperature:0.2};}
-   else{endpoint="/v1/intelligence/chat";body={prompt,max_tokens:Number($("tokens").value),temperature:0.2,use_web:$("web").checked,web_limit:5};}
-  }else if(mode==="audio"){
-   if(!audioBase64)throw new Error("Choose an audio recording first.");
-   endpoint="/v1/intelligence/audio/transcriptions";
-   body={filename:documentFilename,audio_base64:audioBase64,...selectedAudioLanguage()};
-  }else if(mode==="document"){
-   const content=$("documentContent").value;
-   if(officeBase64){
-    endpoint="/v1/intelligence/office";
-    body={filename:documentFilename,file_base64:officeBase64,instruction:$("documentInstruction").value,max_tokens:512};
-   }else if(pdfBase64){
-    const useOcr=$("pdfOcrMode").checked;
-    endpoint=useOcr?"/v1/intelligence/pdf/ocr":"/v1/intelligence/pdf";
-    body={filename:documentFilename,pdf_base64:pdfBase64,instruction:$("documentInstruction").value,max_tokens:512};
-   }else{
-    if(!content.trim())throw new Error("Choose or paste a document first.");
-    endpoint="/v1/intelligence/document";
-    body={filename:documentFilename,content,instruction:$("documentInstruction").value,max_tokens:512};
-   }
-  }else{
-   if(!imageDataUrl)throw new Error("Choose an image first.");
-   endpoint=mode==="vision"?"/v1/intelligence/vision":"/v1/intelligence/ocr";
-   body={image_data_url:imageDataUrl,prompt:$("visionPrompt").value,max_tokens:512,temperature:0.2};
-  }
-  const r=await fetch(endpoint,{method:"POST",headers:h,body:JSON.stringify(body)});
-  const j=await r.json();if(!r.ok)throw new Error(j.detail||"The request could not be completed.");
-  $("answer").textContent=j.message?.content||j.text||"(No text returned)";
-  if(Array.isArray(j.sources))j.sources.forEach(s=>{
-   const card=document.createElement("article");card.className="source";
-   const a=document.createElement("a");a.href=s.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=s.title||s.url;
-   const p=document.createElement("p");p.textContent=s.snippet||"";
-   card.append(a,p);$("sources").append(card);
-  });
-  $("meta").textContent=[j.agent&&("Specialist: "+j.agent),j.provider&&("Provider: "+j.provider),j.model&&("Model: "+j.model),Math.round(performance.now()-started)+" ms"].filter(Boolean).join(" · ");
- }catch(e){$("answer").textContent=e.message;$("answer").classList.add("error");}
- finally{btn.disabled=false;}
-});
-$("answer").addEventListener("DOMSubtreeModified",()=>{$("answer").classList.remove("error");});
-
-let localApprovalToken="";
-$("localPropose")?.addEventListener("click",async()=>{
- const button=$("localPropose");button.disabled=true;$("localApprove").disabled=true;localApprovalToken="";
- try{
-  const argumentsValue=JSON.parse($("localArgs").value||"{}");
-  const response=await fetch("/v1/local-tools/proposals",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:$("localAction").value,arguments:argumentsValue})});
-  const data=await response.json();if(!response.ok)throw new Error(data.detail||"Local tools are unavailable. Start JagX with its local runner.");
-  localApprovalToken=data.approval_token;
-  $("localToolStatus").textContent=(data.summary||("Prepared "+$("localAction").value))+"\n"+(data.requires_user_approval?"Approval required. Review the action and arguments before continuing.":"Ready to run.");
-  $("localApprove").disabled=false;
- }catch(error){$("localToolStatus").textContent=error.message;}
- finally{button.disabled=false;}
-});
-$("localApprove")?.addEventListener("click",async()=>{
- if(!localApprovalToken)return;
- const button=$("localApprove");button.disabled=true;
- try{
-  const response=await fetch("/v1/local-tools/execute",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approval_token:localApprovalToken})});
-  const data=await response.json();if(!response.ok)throw new Error(data.detail||"The local action failed.");
-  localApprovalToken="";$("localToolStatus").textContent=JSON.stringify(data,null,2);
- }catch(error){$("localToolStatus").textContent=error.message;}
- finally{button.disabled=true;}
-});
-
-checkApi();
+checkHealth();
 </script>
 </body>
 </html>
