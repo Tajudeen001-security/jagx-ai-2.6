@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -136,6 +137,9 @@ def build_streaming_corpus(
         raise ValueError("uint16 shards support tokenizer vocabularies up to 65536")
     output = Path(out_dir)
     output.mkdir(parents=True, exist_ok=True)
+    tokenizer_destination = output / "tokenizer.json"
+    if Path(tokenizer_path).resolve() != tokenizer_destination.resolve():
+        shutil.copy2(tokenizer_path, tokenizer_destination)
     # Never mix a new corpus with stale shards from an earlier build.
     for old in output.glob("train-*.bin"):
         old.unlink()
@@ -239,7 +243,8 @@ def build_streaming_corpus(
         "schema_version": 1,
         "builder": "JagX streaming corpus factory",
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "tokenizer": str(Path(tokenizer_path)),
+        "tokenizer": "tokenizer.json",
+        "tokenizer_source": str(Path(tokenizer_path)),
         "tokenizer_vocab_size": tokenizer.vocab_size,
         "dtype": "uint16",
         "seed": seed,
