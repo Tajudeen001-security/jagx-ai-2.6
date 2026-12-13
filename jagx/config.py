@@ -79,12 +79,15 @@ class TrainConfig:
     out_dir: str = "runs/jagx-nano-2.6m"
     precision: str = "fp32"
     min_cuda_memory_gb: float = 0.0
+    min_train_tokens: int = 0
 
     def __post_init__(self) -> None:
         if self.precision not in {"fp32", "bf16"}:
             raise ValueError("precision must be fp32 or bf16")
         if self.min_cuda_memory_gb < 0:
             raise ValueError("min_cuda_memory_gb cannot be negative")
+        if self.min_train_tokens < 0:
+            raise ValueError("min_train_tokens cannot be negative")
         if min(self.batch_size, self.grad_accum, self.max_steps, self.eval_interval, self.eval_batches, self.log_interval) <= 0:
             raise ValueError("training counts must be positive")
 
