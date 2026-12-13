@@ -9,7 +9,7 @@ SOURCE ?=
 LICENSE ?=
 MANIFEST ?= data/manifest.json
 MANIFESTS ?=
-LANGUAGE_CHAR_BUDGET ?= 250000
+LANGUAGE_CHAR_BUDGET ?= 25000
 
 help:
 	@echo "JagX Intelligence — local-first training and inference"
