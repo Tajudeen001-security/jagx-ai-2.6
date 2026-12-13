@@ -26,11 +26,11 @@ make multilingual-data MANIFESTS="data/manifests/yoruba.json data/manifests/haus
 ```
 
 The builder verifies each manifest's file hashes again, rejects unresolved audit
-issues and duplicate source files across manifests, then selects up to 250,000
+issues and duplicate source files across manifests, then selects up to 25,000
 characters per language by default. A language with no paragraph small enough to fit the budget
 causes a clear error; increase the cap rather than silently excluding that language.
 Change the cap with
-`LANGUAGE_CHAR_BUDGET=500000`. Smaller datasets are never duplicated just to
+`LANGUAGE_CHAR_BUDGET=50000`. Smaller datasets are never duplicated just to
 make their counts look equal.
 
 Paragraphs become separate training documents. A deterministic, language-
@@ -41,7 +41,7 @@ training and is called out by its distribution counts.
 ## 3. Train and evaluate
 
 ```bash
-make train CONFIG=configs/jagx-laptop-12m.json DATA_DIR=data/processed/multilingual
+make train CONFIG=configs/jagx-multilingual-laptop.json DATA_DIR=data/processed/multilingual
 make eval
 ```
 
@@ -52,4 +52,4 @@ code-switching, translations and factual quality. Validation loss alone does not
 prove that JagX understands or speaks a language.
 
 This is a data-pipeline milestone, not a claim of multilingual fluency. The
-current 12M-parameter configuration remains a small research experiment.
+current small laptop configuration remains a small research experiment.
