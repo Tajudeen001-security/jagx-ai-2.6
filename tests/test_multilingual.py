@@ -27,12 +27,13 @@ def _manifest(path: Path, language: str, content: str) -> Path:
 def test_language_split_keeps_each_multi_document_language_in_validation():
     docs = ["yo one", "yo two", "yo three", "ha one", "ha two", "ha three"]
     labels = ["yo", "yo", "yo", "ha", "ha", "ha"]
-    train, validation, train_labels = _split_documents(
+    train, validation, train_labels, validation_labels = _split_documents(
         docs, val_fraction=0.34, seed=7, groups=labels
     )
     assert set(train_labels or []) == {"yo", "ha"}
     assert len(train) + len(validation) == len(docs)
     assert len(validation) >= 2
+    assert set(validation_labels or []) == {"yo", "ha"}
 
 
 def test_language_split_rejects_mismatched_labels():
