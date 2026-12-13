@@ -21,6 +21,12 @@ def test_sandbox_rejects_symlink_project(tmp_path):
     with pytest.raises(ValueError):
         sandbox._workspace(tmp_path, "alias")
 
+def test_sandbox_rejects_comma_in_mount_path(tmp_path):
+    project = tmp_path / "project,inject"
+    project.mkdir()
+    with pytest.raises(ValueError, match="Docker mount syntax"):
+        sandbox._workspace(tmp_path, project.name)
+
 def test_sandbox_no_tests_is_not_configured(tmp_path, monkeypatch):
     project = tmp_path / "project"
     project.mkdir()

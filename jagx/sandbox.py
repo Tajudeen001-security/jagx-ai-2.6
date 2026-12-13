@@ -35,6 +35,10 @@ def _workspace(root: str | Path, project: str) -> Path:
             raise ValueError("symbolic links are not accepted in sandbox workspaces")
     if not target.is_dir():
         raise FileNotFoundError(project)
+    # Docker's --mount syntax is comma-delimited. Reject delimiter/control
+    # characters rather than allowing a path to alter mount options.
+    if any(char in str(target) for char in (",", "\\n", "\\r")):
+        raise ValueError("workspace path contains characters unsupported by Docker mount syntax")
     return target
 
 
@@ -85,6 +89,8 @@ def run_isolated_pytest(workspace_root: str | Path, project: str, *,
                 "image": IMAGE, "network_pull": False}
 
     docker = shutil.which("docker")
+    if not docker:
+        return {"status": "unavailable", "reason": "Docker CLI disappeared after preflight"}
     command = [
         docker, "run", "--rm", "--pull=never",
         "--network=none", "--read-only",
