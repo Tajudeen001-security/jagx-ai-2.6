@@ -69,13 +69,17 @@ class BPETokenizer:
         positions: dict[tuple[int, int], set[tuple[int, int]]] = defaultdict(set)
         counts: dict[tuple[int, int], int] = defaultdict(int)
         versions: dict[tuple[int, int], int] = defaultdict(int)
-        heap: list[tuple[int, int, int, int]] = []
+        heap: list[tuple[int, int, int, int, int, int]] = []
 
         def publish(pair: tuple[int, int]) -> None:
             versions[pair] += 1
             count = counts.get(pair, 0)
             if count > 0:
-                heapq.heappush(heap, (-count, pair[0], pair[1], versions[pair]))
+                first_doc, first_index = min(positions[pair])
+                heapq.heappush(
+                    heap,
+                    (-count, first_doc, first_index, pair[0], pair[1], versions[pair]),
+                )
 
         for doc_id, document in enumerate(values):
             for index in range(len(document) - 1):
@@ -106,9 +110,14 @@ class BPETokenizer:
         for step in range(target_merges):
             selected = None
             while heap:
-                negative_count, left, right, version = heapq.heappop(heap)
+                negative_count, first_doc, first_index, left, right, version = heapq.heappop(heap)
                 pair = (left, right)
-                if version == versions[pair] and counts.get(pair, 0) == -negative_count:
+                if (
+                    version == versions[pair]
+                    and counts.get(pair, 0) == -negative_count
+                    and positions[pair]
+                    and min(positions[pair]) == (first_doc, first_index)
+                ):
                     selected = pair
                     break
             if selected is None or counts.get(selected, 0) < 2:
