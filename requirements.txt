@@ -12,5 +12,3 @@ python-docx==1.2.0
 openpyxl==3.1.5
 pytest==9.0.1
 
-# Optional: open-weight baseline + LoRA fine-tune path.
-# Not installed by default (needs >=8 GB RAM). Install with: pip install -r requirements-hf.txt
