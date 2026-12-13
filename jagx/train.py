@@ -17,6 +17,7 @@ import torch
 from .config import ModelConfig, TrainConfig
 from .data import batch_iterator, load_shard
 from .model import JagXModel
+from .tokenizer import BPETokenizer
 
 
 def lr_at(step: int, cfg: TrainConfig) -> float:
@@ -91,6 +92,17 @@ def train(
     data_dir = Path(data_dir)
     train_ids = load_shard(data_dir / "train.bin")
     val_ids = load_shard(data_dir / "val.bin")
+    tokenizer = BPETokenizer.load(data_dir / "tokenizer.json")
+    if tokenizer.vocab_size != mcfg.vocab_size:
+        raise RuntimeError(
+            f"Tokenizer vocabulary ({tokenizer.vocab_size}) does not match "
+            f"model vocabulary ({mcfg.vocab_size}). Rebuild the corpus tokenizer "
+            "with the exact model vocab_size before training."
+        )
+    if train_ids.size == 0 or val_ids.size == 0:
+        raise RuntimeError("Training and validation token shards must both be non-empty.")
+    if int(train_ids.max()) >= mcfg.vocab_size or int(val_ids.max()) >= mcfg.vocab_size:
+        raise RuntimeError("Dataset shard contains token IDs outside the model vocabulary.")
 
     out = Path(tcfg.out_dir)
     out.mkdir(parents=True, exist_ok=True)
