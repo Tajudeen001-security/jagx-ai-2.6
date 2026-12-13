@@ -174,7 +174,15 @@ def prepare(
 
 
 def load_shard(path: str | Path) -> np.ndarray:
-    return np.fromfile(path, dtype=np.uint16)
+    """Memory-map uint16 token shards so large corpora do not load fully into RAM."""
+    shard = Path(path)
+    if not shard.exists():
+        raise FileNotFoundError(f"token shard not found: {shard}")
+    if shard.stat().st_size % np.dtype(np.uint16).itemsize:
+        raise ValueError(f"token shard has an invalid byte length: {shard}")
+    if shard.stat().st_size == 0:
+        return np.empty(0, dtype=np.uint16)
+    return np.memmap(shard, dtype=np.uint16, mode="r")
 
 
 def batch_iterator(
