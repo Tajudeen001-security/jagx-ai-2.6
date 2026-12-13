@@ -87,7 +87,7 @@ class PreparedData:
 def _split_documents(
     docs: list[str], *, val_fraction: float, seed: int,
     groups: list[str] | None = None,
-) -> tuple[list[str], list[str], list[str] | None]:
+) -> tuple[list[str], list[str], list[str] | None, list[str] | None]:
     """Split deterministically; when labels exist, preserve each language in validation."""
     if not docs:
         raise ValueError("cannot prepare an empty corpus")
@@ -99,7 +99,7 @@ def _split_documents(
         rng.shuffle(indices)
         n_val = max(1, int(len(indices) * val_fraction))
         val_indices, train_indices = indices[:n_val], indices[n_val:]
-        return ([docs[i] for i in train_indices], [docs[i] for i in val_indices], None)
+        return ([docs[i] for i in train_indices], [docs[i] for i in val_indices], None, None)
     if len(groups) != len(docs):
         raise ValueError("groups must contain exactly one label per document")
     buckets: dict[str, list[int]] = defaultdict(list)
@@ -123,7 +123,8 @@ def _split_documents(
     return (
         [docs[i] for i in train_indices],
         [docs[i] for i in val_indices],
-        [str(groups[i]) for i in train_indices] if groups is not None else None,
+        [str(groups[i]) for i in train_indices],
+        [str(groups[i]) for i in val_indices],
     )
 
 
@@ -139,7 +140,7 @@ def prepare(
     """Train/reuse a tokenizer, stratify if labels are supplied, and write uint16 shards."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    train_docs, val_docs, train_groups = _split_documents(
+    train_docs, val_docs, train_groups, val_groups = _split_documents(
         list(docs), val_fraction=val_fraction, seed=seed, groups=groups
     )
     if tokenizer is None:
@@ -167,9 +168,7 @@ def prepare(
     }
     if groups is not None:
         meta["train_documents_by_language"] = dict(sorted(Counter(train_groups or []).items()))
-        meta["validation_documents_by_language"] = dict(sorted(Counter(
-            _split_documents(list(docs), val_fraction=val_fraction, seed=seed, groups=groups)[2] or []
-        ).items()))
+        meta["validation_documents_by_language"] = dict(sorted(Counter(val_groups or []).items()))
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return PreparedData(out, tokenizer.vocab_size, int(train_ids.size), int(val_ids.size))
 
