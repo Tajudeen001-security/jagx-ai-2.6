@@ -10,6 +10,7 @@ LICENSE ?=
 MANIFEST ?= data/manifest.json
 MANIFESTS ?=
 LANGUAGE_CHAR_BUDGET ?= 25000
+VOCAB_SIZE ?= 4096
 
 help:
 	@echo "JagX Intelligence — local-first training and inference"
@@ -56,7 +57,7 @@ validate-corpus:
 
 multilingual-data:
 	@if [ -z "$(MANIFESTS)" ]; then echo "Set MANIFESTS to audited JSON manifest paths"; exit 2; fi
-	$(PY) -m jagx.multilingual --manifest $(MANIFESTS) --out $(DATA_DIR) --max-chars-per-language $(LANGUAGE_CHAR_BUDGET)
+	$(PY) -m jagx.multilingual --manifest $(MANIFESTS) --out $(DATA_DIR) --max-chars-per-language $(LANGUAGE_CHAR_BUDGET) --vocab-size $(VOCAB_SIZE)
 
 multilingual-train: multilingual-data
 	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
