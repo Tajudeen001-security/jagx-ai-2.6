@@ -27,7 +27,9 @@ make multilingual-data MANIFESTS="data/manifests/yoruba.json data/manifests/haus
 
 The builder verifies each manifest's file hashes again, rejects unresolved audit
 issues and duplicate source files across manifests, then selects up to 250,000
-characters per language by default. Change the cap with
+characters per language by default. A language with no paragraph small enough to fit the budget
+causes a clear error; increase the cap rather than silently excluding that language.
+Change the cap with
 `LANGUAGE_CHAR_BUDGET=500000`. Smaller datasets are never duplicated just to
 make their counts look equal.
 
