@@ -23,7 +23,7 @@ it is not suitable for 40B-token pretraining.
 - Source files are SHA-256 checked incrementally against the audit manifests.
 - UTF-8 text is read paragraph-by-paragraph; entire source files are not loaded.
 - Documents are deduplicated globally using normalized-text SHA-256.
-- Split assignment is deterministic by seed, language and document hash.
+- For each language, the first unique document is reserved for validation and the second for training; later documents use a deterministic seed/language/document-hash split, ensuring both subsets exist for languages with at least two unique documents.
 - License names must be explicitly allowlisted by the operator. This is metadata
   enforcement, not a legal determination; review the actual license terms.
 - Token IDs are written incrementally to bounded-size uint16 shards.
