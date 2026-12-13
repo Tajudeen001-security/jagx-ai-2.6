@@ -65,7 +65,7 @@ The GPU and BF16 checks run before model allocation.
 The corpus builder accepts audited manifests and prepares balanced language shards. Initial priorities include Yoruba (`yo`), Hausa (`ha`), Igbo (`ig`), Nigerian Pidgin (`pcm`) and English (`en`).
 
 ```bash
-make multilingual-data MANIFESTS="data/manifests/yoruba.json data/manifests/hausa.json data/manifests/igbo.json" DATA_DIR=data/processed/multilingual
+make multilingual-data MANIFESTS="data/manifests/yoruba.json data/manifests/hausa.json data/manifests/igbo.json" DATA_DIR=data/processed/multilingual VOCAB_SIZE=65536
 ```
 
 Read [multilingual training](docs/MULTILINGUAL_TRAINING.md). Dataset sources must have clear rights and provenance; public availability alone does not grant permission to train on a corpus.
