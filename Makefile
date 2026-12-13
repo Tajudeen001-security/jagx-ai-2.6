@@ -1,4 +1,4 @@
-.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train
+.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -26,7 +26,8 @@ help:
 	@echo "  make dev-web NAME=my-site  create offline website starter"
 	@echo "  make dev-python NAME=my-tool  create offline Python starter"
 	@echo "  make multilingual-data MANIFESTS='yo.json ha.json ig.json'  build balanced language shards"
-	@echo "  make multilingual-train MANIFESTS='...'  prepare, train and evaluate multilingual model"
+	@echo "  make multilingual-train MANIFESTS='...'  prepare and train the selected native model"
+	@echo "  make train-2b DATA_DIR=data/processed/multilingual  train 2B on qualified GPU hardware"
 	@echo "  make workstation-tools  detect local creative/developer tools"
 	@echo "  make test          run the test suite"
 	@echo "  make pipeline      synthetic data -> train -> eval"
@@ -59,12 +60,15 @@ multilingual-data:
 
 multilingual-train: multilingual-data
 	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
-	$(PY) -m jagx.benchmark --adapter jagx
+	$(PY) -m jagx.benchmark
+
+train-2b:
+	$(PY) -m jagx.train --config configs/jagx-2b-native.json --data-dir $(DATA_DIR)
 
 own-train: audit-corpus validate-corpus
 	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)
 	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
-	$(PY) -m jagx.benchmark --adapter jagx
+	$(PY) -m jagx.benchmark
 
 workstation-tools:
 	$(PY) -m jagx.workstation tools
