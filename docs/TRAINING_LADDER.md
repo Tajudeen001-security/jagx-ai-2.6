@@ -1,48 +1,57 @@
-# JagX from-scratch training ladder
+# JagX Native Training Ladder
 
-JagX's training code can train the model from random initialization using local text datasets. These presets are starting points, not claims that the resulting model is already capable.
+The target is a JagX-owned 2B foundation model trained from random
+initialization. There is no pretrained base-model or external teacher-model
+path in this project.
 
-## Presets
+## Stage 1 — Verify software with a tiny model
 
-| Config | Approximate scale | Intended use |
-|---|---:|---|
-| `configs/nano.json` | 3.15M parameters | CI and pipeline smoke tests |
-| `configs/jagx-laptop-12m.json` | 12.2M parameters | Small local experiments and early corpus learning |
+Use the default nano configuration and synthetic corpus only to check that
+tokenization, data loading, training, checkpointing, inference and evaluation
+work. This is a software smoke test, not a capability milestone.
 
-The 12M preset uses a 384-wide, 6-layer decoder with 512-token context. Its micro-batch is small and gradient accumulation increases the effective batch size. CPU training will be slow; use a compatible PyTorch GPU build and change `device` to `cuda` only when a supported NVIDIA GPU is available. Do not assume GPU memory is sufficient without measuring it.
+## Stage 2 — Build and audit real data
 
-## Prepare a real local corpus
+Use local text files and audited manifests. Record exact source, licence or
+permission, language, hashes and preprocessing. Remove duplicates and leakage
+between training, validation and held-out evaluation. Do not use private
+conversation data without explicit informed opt-in.
 
-Use plain UTF-8 text files that you have permission to use. Keep training and validation content representative, remove duplicates and corrupted files, and exclude private or sensitive material unless there is explicit lawful permission to process it.
+The multilingual builder supports balanced document selection and stratified
+validation. Priorities include Yoruba, Hausa, Igbo, Nigerian Pidgin and English.
+See MULTILINGUAL_TRAINING.md.
 
-Example:
+## Stage 3 — Train the native 2B architecture
+
+The architecture is configured in `configs/jagx-2b-native.json` and contains
+2,013,382,656 parameters. The trainer includes BF16 autocast, activation
+checkpointing and a pre-allocation GPU-memory check.
+
+A 1B+ run is rejected on CPU. The initial experimental profile expects a
+BF16-capable CUDA device and at least 70 GiB free VRAM. This does not guarantee
+that every run will fit. The current trainer is single-GPU; distributed
+sharding and multi-node support are still needed for scalable production runs.
+
+Run only on suitable hardware after the full dataset is prepared:
 
 ```bash
-python -m jagx.prepare --source file --input data/corpus/*.txt --out data/jagx_corpus --vocab-size 4096
+make train-2b DATA_DIR=data/processed/multilingual
 ```
 
-The shell expands the file pattern before passing paths to the CLI. On Windows PowerShell, list the files explicitly or use a PowerShell expansion expression.
+## Stage 4 — Evaluate before claiming capability
 
-## Start a JagX-owned training run
+Track training and validation loss, perplexity, token counts, dataset and
+tokenizer versions, checkpoint hashes, throughput, memory and recovery.
+Evaluate held-out reasoning, mathematics, factual knowledge, coding,
+instruction following and African/world languages. Use native-speaker review
+and safety red-teaming.
 
-```bash
-python -m jagx.train --config configs/jagx-laptop-12m.json --data-dir data/jagx_corpus
-```
+A 2B parameter count is not evidence of intelligence. No release is production
+ready until benchmark and human-review thresholds are met.
 
-The model starts from random weights; no hosted model or API key is involved. Checkpoints, model configuration, training configuration, loss history and summary are written under `runs/jagx-12m`.
+## Stage 5 — Add native capabilities
 
-To run a short experiment first:
-
-```bash
-python -m jagx.train --config configs/jagx-laptop-12m.json --data-dir data/jagx_corpus --max-steps 100
-```
-
-Do not overwrite valuable runs. Change `out_dir` in a copied config for each experiment, and back up checkpoints before changing training code.
-
-## What determines capability
-
-Parameter count alone does not make a capable assistant. Capability depends on high-quality and diverse tokens, tokenizer coverage, model architecture, training duration, curriculum, instruction tuning, preference data, safety evaluation and sufficient compute. The 12M preset is an engineering experiment, not a ChatGPT-equivalent system. Larger-scale pretraining will require multi-GPU infrastructure and a carefully governed corpus.
-
-## Offline guarantee
-
-The `file` corpus source, tokenizer, model initialization, training loop, checkpointing and local inference are all local operations. Do not select the optional `hf` dataset source if the machine must remain offline. The core training process does not call model-provider APIs.
+Build JagX-owned instruction tuning, planning, memory, retrieval, vision,
+speech, OCR and video components. Each capability needs JagX-owned weights
+where learned perception/generation is involved, plus separate evaluations.
+No remote AI provider is a fallback.
