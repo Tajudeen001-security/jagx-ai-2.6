@@ -22,6 +22,7 @@ def test_prepare_writes_shards(tmp_path):
     assert res.train_tokens > 0 and res.val_tokens > 0
     train = load_shard(tmp_path / "train.bin")
     assert train.dtype == np.uint16
+    assert isinstance(train, np.memmap)
 
 
 def test_batch_iterator_shapes(tmp_path):
