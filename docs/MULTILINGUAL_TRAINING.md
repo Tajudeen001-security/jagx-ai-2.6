@@ -41,8 +41,7 @@ training and is called out by its distribution counts.
 ## 3. Train and evaluate
 
 ```bash
-make train CONFIG=configs/jagx-multilingual-laptop.json DATA_DIR=data/processed/multilingual
-make eval
+make train-2b DATA_DIR=data/processed/multilingual
 ```
 
 For the 2B architecture, prepare the tokenizer with exactly 65,536 entries as shown above.
