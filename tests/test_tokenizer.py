@@ -52,3 +52,39 @@ def test_compression():
     tok = BPETokenizer.train(CORPUS, vocab_size=400)
     text = "The engineer designs a circuit carefully."
     assert len(tok.encode(text)) < len(text.encode("utf-8"))
+
+
+def _reference_encode(tokenizer, text):
+    ids = list(text.encode("utf-8"))
+    while True:
+        best_pair = None
+        best_rank = None
+        for pair in zip(ids, ids[1:]):
+            rank = tokenizer.merges.get(pair)
+            if rank is not None and (best_rank is None or rank < best_rank):
+                best_pair, best_rank = pair, rank
+        if best_pair is None:
+            return ids
+        merged = []
+        index = 0
+        while index < len(ids):
+            if index < len(ids) - 1 and (ids[index], ids[index + 1]) == best_pair:
+                merged.append(tokenizer.merges[best_pair])
+                index += 2
+            else:
+                merged.append(ids[index])
+                index += 1
+        ids = merged
+
+
+def test_heap_encoder_matches_reference_bpe_order():
+    corpus = ["abababababa", "aaaaabaaaaab", "banana bandana", "mississippi"] * 30
+    tokenizer = BPETokenizer.train(corpus, vocab_size=300)
+    for text in corpus + ["aaaaaaa", "abababab", "héllo 日本語"]:
+        assert tokenizer.encode(text) == _reference_encode(tokenizer, text)
+
+
+def test_tokenizer_reaches_requested_vocab_when_corpus_supports_it():
+    corpus = ["JagX and JRILICENSE build native intelligence. " * 200] * 8
+    tokenizer = BPETokenizer.train(corpus, vocab_size=300)
+    assert tokenizer.vocab_size == 300
