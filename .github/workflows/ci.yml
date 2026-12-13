@@ -26,4 +26,4 @@ jobs:
           python -m jagx.prepare --source synthetic --n-examples 2000 --out data/processed
           python -m jagx.train --config configs/nano.json --data-dir data/processed --max-steps 20
       - name: Smoke-eval
-        run: python -m jagx.benchmark --adapter jagx --max-new-tokens 8
+        run: python -m jagx.benchmark --max-new-tokens 8
