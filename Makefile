@@ -57,7 +57,9 @@ multilingual-data:
 	@if [ -z "$(MANIFESTS)" ]; then echo "Set MANIFESTS to audited JSON manifest paths"; exit 2; fi
 	$(PY) -m jagx.multilingual --manifest $(MANIFESTS) --out $(DATA_DIR) --max-chars-per-language $(LANGUAGE_CHAR_BUDGET)
 
-multilingual-train: multilingual-data train eval
+multilingual-train: multilingual-data
+	$(PY) -m jagx.train --config $(CONFIG) --data-dir $(DATA_DIR)
+	$(PY) -m jagx.benchmark --adapter jagx
 
 own-train: audit-corpus validate-corpus
 	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)
