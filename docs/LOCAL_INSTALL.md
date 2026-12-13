@@ -91,7 +91,7 @@ Open http://127.0.0.1:8000 on the same computer. Stop with Ctrl+C. The local run
 
 - Local training, tokenization, checkpointing, evaluation and supported local text inference use JagX code and local files.
 - No provider API key is required for those core tasks.
-- Optional web search, remote provider adapters and hosted multimodal endpoints are separate integrations. They are not offline capabilities and must not be silently used as fallbacks.
+- The native model runtime has no hosted AI provider, external model endpoint or AI fallback. JagX application authentication, when enabled, is only for access to JagX itself.
 - Once dependencies and datasets are installed, disconnecting from the internet should not stop the core local workflow.
 
 ## 6. What this does not mean yet
