@@ -17,6 +17,7 @@ def test_jagx_2b_config_is_exact_native_target():
     assert model.gradient_checkpointing is True
     assert config["train"]["precision"] == "bf16"
     assert config["train"]["device"] == "cuda"
+    assert config["train"]["min_train_tokens"] == 40_000_000_000
 
 
 def test_2b_training_refuses_cpu_before_allocating_model():
@@ -49,4 +50,18 @@ def test_training_rejects_tokenizer_vocab_mismatch_before_model_allocation(tmp_p
     train_config = TrainConfig(device="cpu", batch_size=1, max_steps=1,
                                eval_interval=1, eval_batches=1, log_interval=1)
     with pytest.raises(RuntimeError, match="Tokenizer vocabulary"):
+        train(model, train_config, tmp_path)
+
+
+def test_training_rejects_small_corpus_before_model_allocation(tmp_path):
+    tokenizer = BPETokenizer.train(["JagX native model test corpus. " * 20], vocab_size=300)
+    tokenizer.save(tmp_path / "tokenizer.json")
+    np.full(64, 1, dtype=np.uint16).tofile(tmp_path / "train.bin")
+    np.full(64, 1, dtype=np.uint16).tofile(tmp_path / "val.bin")
+    model = ModelConfig(vocab_size=tokenizer.vocab_size, d_model=32, n_layers=2,
+                        n_heads=4, d_ff=64, max_seq_len=8)
+    train_config = TrainConfig(device="cpu", batch_size=1, max_steps=1,
+                               eval_interval=1, eval_batches=1, log_interval=1,
+                               min_train_tokens=1000)
+    with pytest.raises(RuntimeError, match="Insufficient training tokens"):
         train(model, train_config, tmp_path)
