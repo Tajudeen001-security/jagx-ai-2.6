@@ -78,6 +78,10 @@ class _ShardWriter:
 
     def write(self, ids: list[int]) -> None:
         offset = 0
+        if self.in_shard == self.shard_tokens:
+            self.handle.close()
+            self.index += 1
+            self._open()
         while offset < len(ids):
             capacity = self.shard_tokens - self.in_shard
             take = min(capacity, len(ids) - offset)
@@ -143,6 +147,7 @@ def build_streaming_corpus(
         "val": _ShardWriter(output, "val", shard_tokens),
     }
     seen_documents: set[str] = set()
+    language_unique_counts: dict[str, int] = defaultdict(int)
     language_stats: dict[str, dict[str, int]] = defaultdict(
         lambda: {"source_documents": 0, "duplicate_documents": 0,
                  "train_documents": 0, "validation_documents": 0,
@@ -191,7 +196,15 @@ def build_streaming_corpus(
                         continue
                     seen_documents.add(digest)
                     ids = tokenizer.encode(document, add_bos=True, add_eos=True)
-                    split = _split_for(digest, language, seed, val_fraction)
+                    # Guarantee a train and validation example for every language
+                    # with at least two unique documents, without buffering the corpus.
+                    language_unique_counts[language] += 1
+                    if language_unique_counts[language] == 1:
+                        split = "val"
+                    elif language_unique_counts[language] == 2:
+                        split = "train"
+                    else:
+                        split = _split_for(digest, language, seed, val_fraction)
                     if max_tokens_per_language is not None:
                         used = stats["train_tokens"] + stats["validation_tokens"]
                         if used + len(ids) > max_tokens_per_language:
