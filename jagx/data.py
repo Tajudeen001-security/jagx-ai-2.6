@@ -1,29 +1,14 @@
 """Data pipeline: corpus sources, cleaning, sharding and packing.
 
-Three corpus sources are supported:
-
-``synthetic``
-    Deterministic, generated locally. Arithmetic, instruction/answer pairs and
-    a small grammar. No network needed. This is what the shipped baseline is
-    trained on, so the whole pipeline is reproducible offline.
-
-``file``
-    One or more plain-text files (``--input a.txt b.txt``). Use this for a real
-    corpus you supply.
-
-``hf``
-    A HuggingFace dataset name, streamed. Requires ``requirements-hf.txt`` and
-    network access. Not used by default.
-
-The output of ``prepare`` is a directory containing ``train.bin`` and
-``val.bin`` (uint16 token ids) plus ``meta.json`` describing exactly how they
-were produced.
+Supports deterministic synthetic data, local text files and optional streamed
+Hugging Face datasets. The multilingual path supplies language labels so the
+train/validation split can be stratified without changing the binary format.
 """
-
 from __future__ import annotations
 
 import json
 import random
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -33,30 +18,15 @@ import numpy as np
 from .tokenizer import BPETokenizer
 
 
-# --------------------------------------------------------------------- sources
 def synthetic_corpus(n_examples: int = 20000, seed: int = 1337) -> list[str]:
-    """Deterministic mixed corpus: arithmetic, QA, and simple prose.
-
-    Kept intentionally small in vocabulary so a 3M-parameter model can
-    actually learn it. It is a *smoke-test corpus*, not a knowledge corpus.
-    """
+    """Deterministic smoke-test corpus; not a knowledge corpus."""
     rng = random.Random(seed)
     docs: list[str] = []
-
-    # 1. Arithmetic with worked answers.
     for _ in range(n_examples // 2):
-        a = rng.randint(0, 99)
-        b = rng.randint(0, 99)
+        a, b = rng.randint(0, 99), rng.randint(0, 99)
         op = rng.choice(["+", "-", "*"])
-        if op == "+":
-            r = a + b
-        elif op == "-":
-            r = a - b
-        else:
-            r = a * b
-        docs.append(f"Question: What is {a} {op} {b}?\nAnswer: {r}\n")
-
-    # 2. Instruction / answer pairs about the project itself.
+        result = a + b if op == "+" else a - b if op == "-" else a * b
+        docs.append(f"Question: What is {a} {op} {b}?\nAnswer: {result}\n")
     facts = [
         ("What is JagX AI 2.6?", "JagX AI 2.6 is a language model stack built by JagX and JRILICENSE."),
         ("Who builds JagX AI?", "JagX AI is built by JagX and JRILICENSE."),
@@ -70,28 +40,22 @@ def synthetic_corpus(n_examples: int = 20000, seed: int = 1337) -> list[str]:
         ("What does CPU stand for?", "CPU stands for central processing unit."),
     ]
     for _ in range(n_examples // 4):
-        q, a = rng.choice(facts)
-        docs.append(f"Question: {q}\nAnswer: {a}\n")
-
-    # 3. Simple prose so the model sees natural token statistics.
+        q, answer = rng.choice(facts)
+        docs.append(f"Question: {q}\nAnswer: {answer}\n")
     subjects = ["The engineer", "The model", "The robot", "The builder", "The student"]
     verbs = ["designs", "tests", "builds", "measures", "improves"]
     objects = ["a circuit", "a dataset", "a prototype", "a benchmark", "a pipeline"]
     tails = ["carefully.", "in the lab.", "every morning.", "with the team.", "before lunch."]
     for _ in range(n_examples // 4):
-        docs.append(
-            f"{rng.choice(subjects)} {rng.choice(verbs)} {rng.choice(objects)} "
-            f"{rng.choice(tails)}\n"
-        )
+        docs.append(f"{rng.choice(subjects)} {rng.choice(verbs)} {rng.choice(objects)} {rng.choice(tails)}\n")
     rng.shuffle(docs)
     return docs
 
 
 def file_corpus(paths: Iterable[str]) -> list[str]:
     docs: list[str] = []
-    for p in paths:
-        text = Path(p).read_text(encoding="utf-8", errors="replace")
-        # Split on blank lines into documents.
+    for raw_path in paths:
+        text = Path(raw_path).read_text(encoding="utf-8", errors="replace")
         docs.extend(chunk.strip() for chunk in text.split("\n\n") if chunk.strip())
     return docs
 
@@ -99,29 +63,68 @@ def file_corpus(paths: Iterable[str]) -> list[str]:
 def hf_corpus(name: str, split: str = "train", limit: int = 50000) -> list[str]:
     try:
         from datasets import load_dataset  # type: ignore
-    except ImportError as exc:  # pragma: no cover - optional path
-        raise SystemExit(
-            "The 'hf' source needs the `datasets` package. "
-            "Install it with: pip install datasets"
-        ) from exc
-    ds = load_dataset(name, split=split, streaming=True)
+    except ImportError as exc:  # pragma: no cover
+        raise SystemExit("The 'hf' source needs datasets; install requirements-hf.txt") from exc
+    dataset = load_dataset(name, split=split, streaming=True)
     docs: list[str] = []
-    for i, row in enumerate(ds):
-        if i >= limit:
+    for index, row in enumerate(dataset):
+        if index >= limit:
             break
-        text = row.get("text") or row.get("content") or ""
-        if text:
-            docs.append(text)
+        value = row.get("text") or row.get("content") or ""
+        if value:
+            docs.append(value)
     return docs
 
 
-# ------------------------------------------------------------------- pipeline
 @dataclass
 class PreparedData:
     out_dir: Path
     vocab_size: int
     train_tokens: int
     val_tokens: int
+
+
+def _split_documents(
+    docs: list[str], *, val_fraction: float, seed: int,
+    groups: list[str] | None = None,
+) -> tuple[list[str], list[str], list[str] | None]:
+    """Split deterministically; when labels exist, preserve each language in validation."""
+    if not docs:
+        raise ValueError("cannot prepare an empty corpus")
+    if not 0.0 < val_fraction < 1.0:
+        raise ValueError("val_fraction must be between 0 and 1")
+    rng = random.Random(seed)
+    if groups is None:
+        indices = list(range(len(docs)))
+        rng.shuffle(indices)
+        n_val = max(1, int(len(indices) * val_fraction))
+        val_indices, train_indices = indices[:n_val], indices[n_val:]
+        return ([docs[i] for i in train_indices], [docs[i] for i in val_indices], None)
+    if len(groups) != len(docs):
+        raise ValueError("groups must contain exactly one label per document")
+    buckets: dict[str, list[int]] = defaultdict(list)
+    for index, label in enumerate(groups):
+        if not str(label).strip():
+            raise ValueError("group labels must be non-empty")
+        buckets[str(label)].append(index)
+    train_indices: list[int] = []
+    val_indices: list[int] = []
+    for label in sorted(buckets):
+        indices = buckets[label]
+        rng.shuffle(indices)
+        # A singleton stays in training; it cannot safely be both train and validation.
+        n_val = min(len(indices) - 1, max(1, int(len(indices) * val_fraction))) if len(indices) > 1 else 0
+        val_indices.extend(indices[:n_val])
+        train_indices.extend(indices[n_val:])
+    if not val_indices:
+        raise ValueError("stratified split needs at least one group with two or more documents")
+    rng.shuffle(train_indices)
+    rng.shuffle(val_indices)
+    return (
+        [docs[i] for i in train_indices],
+        [docs[i] for i in val_indices],
+        [str(groups[i]) for i in train_indices] if groups is not None else None,
+    )
 
 
 def prepare(
@@ -131,32 +134,27 @@ def prepare(
     val_fraction: float = 0.05,
     seed: int = 1337,
     tokenizer: BPETokenizer | None = None,
+    groups: list[str] | None = None,
 ) -> PreparedData:
-    """Train (or reuse) a tokenizer, tokenize, split, and write uint16 shards."""
+    """Train/reuse a tokenizer, stratify if labels are supplied, and write uint16 shards."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-
-    rng = random.Random(seed)
-    docs = list(docs)
-    rng.shuffle(docs)
-    n_val = max(1, int(len(docs) * val_fraction))
-    val_docs, train_docs = docs[:n_val], docs[n_val:]
-
+    train_docs, val_docs, train_groups = _split_documents(
+        list(docs), val_fraction=val_fraction, seed=seed, groups=groups
+    )
     if tokenizer is None:
         tokenizer = BPETokenizer.train(train_docs, vocab_size=vocab_size)
     tokenizer.save(out / "tokenizer.json")
 
-    def encode_all(ds: list[str]) -> np.ndarray:
-        ids: list[int] = []
-        for d in ds:
-            ids.extend(tokenizer.encode(d, add_bos=True, add_eos=True))
-        return np.asarray(ids, dtype=np.uint16)
+    def encode_all(items: list[str]) -> np.ndarray:
+        token_ids: list[int] = []
+        for document in items:
+            token_ids.extend(tokenizer.encode(document, add_bos=True, add_eos=True))
+        return np.asarray(token_ids, dtype=np.uint16)
 
-    train_ids = encode_all(train_docs)
-    val_ids = encode_all(val_docs)
+    train_ids, val_ids = encode_all(train_docs), encode_all(val_docs)
     train_ids.tofile(out / "train.bin")
     val_ids.tofile(out / "val.bin")
-
     meta = {
         "vocab_size": tokenizer.vocab_size,
         "train_tokens": int(train_ids.size),
@@ -167,7 +165,12 @@ def prepare(
         "seed": seed,
         "dtype": "uint16",
     }
-    (out / "meta.json").write_text(json.dumps(meta, indent=2))
+    if groups is not None:
+        meta["train_documents_by_language"] = dict(sorted(Counter(train_groups or []).items()))
+        meta["validation_documents_by_language"] = dict(sorted(Counter(
+            _split_documents(list(docs), val_fraction=val_fraction, seed=seed, groups=groups)[2] or []
+        ).items()))
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return PreparedData(out, tokenizer.vocab_size, int(train_ids.size), int(val_ids.size))
 
 
@@ -176,20 +179,15 @@ def load_shard(path: str | Path) -> np.ndarray:
 
 
 def batch_iterator(
-    data: np.ndarray,
-    batch_size: int,
-    seq_len: int,
-    seed: int = 0,
+    data: np.ndarray, batch_size: int, seq_len: int, seed: int = 0,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """Yield (x, y) int64 batches where y is x shifted by one token."""
     rng = np.random.default_rng(seed)
-    n = len(data) - seq_len - 1
-    if n <= 0:
-        raise ValueError(
-            f"corpus too small: {len(data)} tokens, need > {seq_len + 1}"
-        )
+    count = len(data) - seq_len - 1
+    if count <= 0:
+        raise ValueError(f"corpus too small: {len(data)} tokens, need > {seq_len + 1}")
     while True:
-        starts = rng.integers(0, n, size=batch_size)
-        x = np.stack([data[s : s + seq_len] for s in starts]).astype(np.int64)
-        y = np.stack([data[s + 1 : s + 1 + seq_len] for s in starts]).astype(np.int64)
+        starts = rng.integers(0, count, size=batch_size)
+        x = np.stack([data[start:start + seq_len] for start in starts]).astype(np.int64)
+        y = np.stack([data[start + 1:start + 1 + seq_len] for start in starts]).astype(np.int64)
         yield x, y
