@@ -146,3 +146,22 @@ def test_per_user_jagx_api_key_authentication(client, monkeypatch):
     response = client.get("/v1/intelligence/me", headers={"X-JagX-API-Key": "a" * 40})
     assert response.status_code == 200
     assert response.json() == {"authenticated": True, "user_id": "user_alpha"}
+
+
+def test_external_model_environment_variables_are_ignored(client, monkeypatch):
+    import importlib.util
+
+    monkeypatch.setenv("JAGX_API_ACCESS_KEY", "jagx-application-secret")
+    monkeypatch.setenv("JAGX_PROVIDER_BASE_URL", "https://external-model.invalid/v1")
+    monkeypatch.setenv("JAGX_PROVIDER_API_KEY", "external-secret-must-never-be-read")
+    monkeypatch.setenv("JAGX_PROVIDER_MODEL", "external-model")
+    assert importlib.util.find_spec("jagx.providers") is None
+
+    response = client.post(
+        "/v1/intelligence/chat",
+        headers={"X-JagX-API-Key": "jagx-application-secret"},
+        json={"prompt": "Answer using the native JagX checkpoint.", "max_tokens": 4},
+    )
+    assert response.status_code == 200
+    assert response.json()["provider_fallback"] is False
+    assert "provider" not in response.json()
