@@ -1,66 +1,66 @@
-# JagX Intelligence — Engineering Roadmap
+# JagX Native Intelligence Roadmap
 
-**Strategy:** hybrid models, small-model-first, low-cost infrastructure, all divisions delivered in stages.
+**Direction:** one independently trained JagX/JRILICENSE foundation model,
+targeting 2 billion parameters. No external AI model fallback or pretrained
+base-model dependency.
 
-## Phase 0 — Repository stabilization
-- Preserve the current nano model, tokenizer, training loop, evaluation harness, API and tests.
-- Re-run CI and record the current baseline.
-- Verify dependency installation on supported Python versions.
-- Document known gaps and establish release/version conventions.
-- Add provider and policy interfaces only with tests.
+## Phase 1 — Native foundation and provider removal
+- Remove hosted model endpoints, API adapters, credentials and pretrained-model fine-tuning paths.
+- Keep JagX's own API authentication separate from model inference.
+- Make chat, document understanding and evaluation use the loaded JagX checkpoint only.
+- Explicitly disable native modalities that do not yet have JagX-owned weights.
 
-**Exit criteria:** clean baseline test run, reproducible smoke training, documented repository state.
+**Exit:** source audit shows no external model provider in the native request path; tests pass.
 
-## Phase 1 — Core platform\n- Add a local laptop runner, hardware check and cross-platform setup guide; keep the local inference server bound to loopback by default.
-- Add a model-provider contract and a model gateway.
-- Keep the local JagX checkpoint as one provider.
-- Add optional compatible providers configured only through server-side environment variables.
-- Add request IDs, timeouts, input/output limits and provider health reporting.
-- Add bounded task routing; no unrestricted autonomous loops.
-- Add explicit capability scopes and approval gates for tool execution.
+## Phase 2 — JagX 2B architecture and training
+- Lock the 2B architecture and exact parameter-count test.
+- Build BF16 training, activation checkpointing, safe memory preflight and reliable checkpoint resume.
+- Implement FSDP or equivalent distributed sharding and multi-GPU support.
+- Profile throughput, memory, stability and checkpoint recovery before long runs.
 
-**Exit criteria:** same API can use the local model or an approved external provider; provider failure is handled safely; no credentials are exposed to clients. Local laptop setup is documented for Windows, macOS and Linux.
+**Exit:** repeatable multi-GPU training on a documented hardware configuration.
 
-## Phase 2 — Knowledge and memory
-- Add curated document ingestion with provenance and licence metadata.
-- Add retrieval evaluation before selecting a vector store.
-- Separate task context, user memory and shared public knowledge.
-- Implement access boundaries, retention, export and deletion.
-- Do not use private user content for training unless there is explicit, informed opt-in.
+## Phase 3 — Data factory
+- Curate licensed, high-quality text from traceable sources.
+- Deduplicate documents and near-duplicates across train/validation/test.
+- Audit quality, language, PII, toxicity, contamination and source rights.
+- Expand Yoruba, Hausa, Igbo, Nigerian Pidgin and other African languages with native-speaker review.
+- Maintain a genuinely held-out benchmark.
 
-**Exit criteria:** retrieval answers cite source records and respect access controls.
+**Exit:** documented data cards and stable training/evaluation manifests.
 
-## Phase 3 — Multimodal adapters
-- Image understanding, camera-frame contracts and OCR/document extraction (image, PDF, DOCX and XLSX).
-- Upload-based speech-to-text, user-triggered text-to-speech, and browser push-to-talk voice conversations are implemented through configured providers. The browser voice flow records up to 60 seconds per turn after explicit microphone permission, then transcribes, generates a conversational reply, and speaks it. Continuous streaming/full-duplex voice remains pending.
-- Live video understanding after bounded client capture and privacy controls.
-- Image generation through separately licensed providers/models.
-- Add modality-specific evaluation and abuse testing.
+## Phase 4 — Pretraining and instruction capability
+- Train from random initialization; no teacher model or external AI API.
+- Track loss, throughput, token counts, checkpoint hashes and failure recovery.
+- Build supervised instruction data from approved human-created examples.
+- Evaluate reasoning, knowledge, coding, mathematics, instruction following and multilingual performance.
+- Run red-team and safety evaluations before release.
 
-**Exit criteria:** each modality has its own model card, evaluation set, cost/latency profile and safety tests.
+**Exit:** model meets published thresholds on held-out tests and human review.
 
-## Phase 4 — Internet and cultural knowledge
-- Add source-preserving web search, safe page retrieval and citation-aware synthesis.
-- Build African and global cultural knowledge collections with licensing, provenance and community review.
-- Prioritize African languages with native-speaker evaluation, including Yoruba, Hausa, Igbo and additional languages across regions.
-- Measure factuality, source quality, language quality and cultural representation.
+## Phase 5 — Native memory, planning and tools
+- Build JagX-owned context management and persistent memory with privacy controls.
+- Add a bounded planner that calls the native model, not another AI.
+- Add local retrieval with citations and provenance.
+- Gate file writes, shell, deployments, purchases and other consequential tools.
 
-**Exit criteria:** reproducible retrieval evaluation, cited answers, documented dataset/model cards and reviewed language benchmarks.
+**Exit:** repeatable task success with auditable permissions and safe failure modes.
 
-## Phase 5 — Model factory and specialist agents
-- Establish dataset intake, licence review, provenance and quality checks.
-- Add deduplication, PII detection/redaction, toxicity review and contamination checks.
-- Run small supervised fine-tuning experiments on approved datasets.
-- Compare against unchanged baselines and retain failed experiments.
+## Phase 6 — Native multimodal family
+- Train JagX vision encoder and vision-language fusion from approved data.
+- Train native speech recognition and speech synthesis.
+- Add image OCR, PDF visual understanding and camera perception.
+- Add video only after image and temporal evaluation are reliable.
 
-**Exit criteria:** reproducible training runs and measurable improvements on held-out tests.
+**Exit:** each modality has JagX-owned weights, a model card and independent benchmarks.
 
-## Phase 6 — Physical and industrial research
-- Begin with offline engineering analysis and simulation.
-- Use ROS 2 and simulation environments for robotics research.
-- Test navigation and control only in simulation or isolated test rigs.
-- Add independent emergency stops, geofencing, operator supervision and safety reviews before physical deployment.
+## Reality check
 
-**Exit criteria:** independent safety review and controlled test evidence before any real-world actuation.
+A 2B model is not trainable on a phone or a 1–4 GB RAM laptop. The initial
+training profile requires a BF16-capable CUDA GPU with at least 70 GiB free
+VRAM; this is a preflight threshold, not a promise that all runs fit. Distributed
+multi-GPU training is not implemented yet. The current smaller model remains
+a development/test artifact, not the final target.
 
-Dates are planning windows, not performance guarantees. GPU availability, licensing, data quality and test results determine the actual schedule.
+No date or capability claim is guaranteed before actual training and measured
+results.
