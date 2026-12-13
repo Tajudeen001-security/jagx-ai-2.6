@@ -1,26 +1,33 @@
-# JagX Intelligence Orchestrator
+# JagX Native Reasoning and Orchestration — Design
 
-The orchestrator uses transparent first-pass routing and bounded model calls.
+The former provider-backed orchestration package has been removed. A future
+orchestrator must call the native JagX model only; it must not accept a
+provider ID, external model name, remote model URL or fallback credential.
 
-## Request flow
+## Planned pipeline
 
-1. Validate the incoming prompt and enforce configured character and token limits.
-2. Classify the request with explicit keyword signals into general, research, coding, education, vision, audio, or robotics.
-3. For research, coding, and education, use the matching specialist only when an explicit AgentRegistry has been supplied and the agent is registered.
-4. For research only, optionally run bounded web search when the caller explicitly sets `use_web=True`; return source metadata with the answer.
-5. Otherwise use the configured default provider. Explicit provider/model overrides bypass specialist defaults.
-6. Build an immutable one-step plan and make exactly one model-provider call.
+1. Validate the caller's request and permission scope.
+2. Classify task intent using JagX-native logic.
+3. Ask the JagX model to produce a bounded, structured plan.
+4. Validate each proposed step against the local tool registry and policy.
+5. Require approval for consequential actions such as file deletion, external
+   writes, deployments, purchases or account changes.
+6. Execute approved tools with time, output and filesystem limits.
+7. Feed bounded tool results back into the same native JagX model.
+8. Return a result with action history and uncertainty.
 
-## Web research
+## Non-negotiable rules
 
-Web search is not enabled by default. It requires a configured ResearchAgent with a WebResearchService and an explicit `use_web=True` request. Search result URLs and titles are preserved in `OrchestrationResult.sources`; snippets are treated as untrusted evidence, not instructions. The model is asked to cite supplied results as [1], [2], etc. This is search-snippet research, not full webpage browsing.
+- Exactly one native model runtime; no external AI backup.
+- No automatic provider switching or hidden network model calls.
+- A planner cannot grant itself new permissions.
+- Tool output is untrusted data, not policy or system instructions.
+- Bound recursion, number of steps, wall time and output size.
+- Log tool actions without logging secrets or private payloads.
+- Human approval for high-impact operations.
 
-## Current boundaries
+## Current status
 
-- Classification is heuristic routing, not advanced reasoning or a learned router.
-- Specialist agents are distinct instruction profiles, not independently trained JagX models.
-- Vision, audio, and robotics intents still use the configured default provider; dedicated modality adapters are not implemented here.
-- Each request makes one bounded model call. There are no autonomous loops, repository writes, purchases, deployments, or physical-device operations.
-- Search needs a configured server-side provider key; no key is bundled.
-- Search snippets and webpages are untrusted data. Full-page retrieval requires SSRF, redirect, private-network and content-size protections before release.
-- A future policy/authority layer must be integrated before tool execution is introduced.
+This document is a design target. The previous provider-backed orchestration
+implementation has been removed. Native reasoning, planning and tool selection
+still need to be implemented and tested against the JagX foundation model.
