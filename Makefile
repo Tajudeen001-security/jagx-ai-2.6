@@ -1,4 +1,4 @@
-.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train dev-web dev-python workstation-tools
+.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train train-laptop audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -8,6 +8,8 @@ LANGUAGE ?=
 SOURCE ?=
 LICENSE ?=
 MANIFEST ?= data/manifest.json
+MANIFESTS ?=
+LANGUAGE_CHAR_BUDGET ?= 250000
 
 help:
 	@echo "JagX Intelligence — local-first training and inference"
@@ -23,6 +25,8 @@ help:
 	@echo "  make local-serve   start loopback-only local browser server"
 	@echo "  make dev-web NAME=my-site  create offline website starter"
 	@echo "  make dev-python NAME=my-tool  create offline Python starter"
+	@echo "  make multilingual-data MANIFESTS='yo.json ha.json ig.json'  build balanced language shards"
+	@echo "  make multilingual-train MANIFESTS='...'  prepare, train and evaluate multilingual model"
 	@echo "  make workstation-tools  detect local creative/developer tools"
 	@echo "  make test          run the test suite"
 	@echo "  make pipeline      synthetic data -> train -> eval"
@@ -48,6 +52,12 @@ audit-corpus:
 
 validate-corpus:
 	$(PY) -m jagx.dataset_audit validate --manifest $(MANIFEST)
+
+multilingual-data:
+	@if [ -z "$(MANIFESTS)" ]; then echo "Set MANIFESTS to audited JSON manifest paths"; exit 2; fi
+	$(PY) -m jagx.multilingual --manifest $(MANIFESTS) --out $(DATA_DIR) --max-chars-per-language $(LANGUAGE_CHAR_BUDGET)
+
+multilingual-train: multilingual-data train eval
 
 own-train: audit-corpus validate-corpus
 	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)
