@@ -3,7 +3,7 @@
 import torch
 
 from jagx.config import ModelConfig
-from jagx.model import JagXModel, build_rope_cache
+from jagx.model import JagXModel, RMSNorm, apply_rope, build_rope_cache
 
 
 def tiny_cfg() -> ModelConfig:
@@ -94,3 +94,12 @@ def test_generate_does_not_stop_before_minimum_tokens(monkeypatch):
     generated = output[0, prompt.size(1):].tolist()
     assert generated[:2] == [7, 7]
     assert generated[2] == eos_id
+
+
+def test_rope_and_rmsnorm_preserve_bfloat16_activations():
+    x = torch.randn(1, 4, 8, 16, dtype=torch.bfloat16)
+    cos, sin = build_rope_cache(8, 16, torch.device("cpu"))
+    rotated = apply_rope(x, cos, sin)
+    normalised = RMSNorm(16)(rotated)
+    assert rotated.dtype == torch.bfloat16
+    assert normalised.dtype == torch.bfloat16
