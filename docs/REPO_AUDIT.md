@@ -1,42 +1,30 @@
-# Repository audit — JagX AI 2.6
+# Repository Audit — Native 2B Transition
 
-**Audit date:** 2026-12-03  
-**Audited repository:** `Tajudeen001-security/jagx-ai-2.6`  
-**Baseline:** `main` at `be4aae6aa522aabe05e1b22c6e728714b24227f4`
+This branch changes the product direction from a hybrid provider gateway to a
+single independent JagX model trained from random initialization.
 
-## Findings
+## Changes in this branch
 
-The repository contains a compact Python training and inference project: tokenizer, data preparation, decoder-only transformer, training loop, FastAPI server, static demo, benchmark CLI, evaluation dataset, tests and GitHub Actions workflow.
+- Added the 2,013,382,656-parameter JagX architecture target and an exact count test.
+- Added BF16 autocast, device-safe batch movement, activation checkpointing and
+  a pre-allocation GPU-memory gate for 1B+ training.
+- Replaced hosted-model API routes with native JagX checkpoint inference.
+- Removed external model provider adapters, provider-backed agents and
+  orchestration, external multimodal inference adapters, pretrained-model
+  fine-tuning and third-party model benchmark adapters.
+- Kept JagX's own application API authentication separate from model inference.
+- Kept local text/PDF/DOCX/XLSX extraction; native vision, OCR and audio
+  endpoints now fail explicitly with HTTP 501 rather than calling an external AI.
+- Replaced the project architecture, roadmap, model card and API documentation.
 
-### Baseline defects confirmed by GitHub Actions
+## Not yet verified
 
-The first pull-request CI run failed during test collection, before any tests ran:
-- `jagx/config.py` was only 300 bytes and began in the middle of an indented class body, causing `IndentationError`.
-- `jagx/evaluate.py` was absent even though tests, the inference server and benchmark CLI imported it.
+- The full test suite has not yet been executed on this branch.
+- The 2B model has not been trained.
+- Distributed multi-GPU training is not implemented.
+- Native vision, OCR, audio and video model weights do not exist yet.
+- A full source audit for dormant external-model references and stale UI text
+  is still required before merge.
 
-These defects were present on the original `main` baseline; they were not introduced by the architecture documentation or provider adapter.
-
-### Repairs made on the development branch
-
-- Restored `ModelConfig` and `TrainConfig` dataclasses, serialization, defaults and `ModelConfig.from_dict`.
-- Restored evaluation normalization/scoring helpers, local JagX adapter, optional Hugging Face adapter, OpenAI-compatible benchmark adapter and benchmark runner.
-- Added the provider contract, explicit registry and OpenAI-compatible provider adapter with bounded request settings and server-side credentials.
-- Added mocked provider tests and provider-gateway documentation.
-
-### Existing components to preserve
-
-- `jagx/model.py`, `jagx/tokenizer.py`, `jagx/data.py`, `jagx/prepare.py`, `jagx/train.py`.
-- Existing FastAPI endpoints and static demo.
-- Versioned evaluation dataset, configs and existing tests.
-
-### Known limitations
-
-- The bundled nano checkpoint is an experimental smoke-test model trained on synthetic data; it is not a competitive general-purpose assistant.
-- No production authentication, tenant-aware memory or user-facing model gateway endpoint is implemented yet.
-- The current provider adapter is an internal integration component; external calls must not be exposed until authentication, authorization, data-disclosure controls, rate limits and audit events are added.
-- Multimodal models, robust agent orchestration, curated African datasets and physical robotics integration remain future work.
-- The provider tests use a mocked HTTP transport; a live provider call is intentionally not required.
-
-## Preservation policy
-
-No existing model weights, datasets, user records or source modules were deleted in this work. The broken configuration and missing evaluation module were repaired on the development branch. Changes are staged for CI and review before integration into `main`.
+Do not merge this branch or advertise production intelligence until tests,
+security review, data review and capability evaluations pass.
