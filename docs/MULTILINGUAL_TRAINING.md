@@ -22,7 +22,7 @@ and missing files before using a manifest.
 ## 2. Build a balanced multilingual dataset
 
 ```bash
-make multilingual-data MANIFESTS="data/manifests/yoruba.json data/manifests/hausa.json data/manifests/igbo.json" DATA_DIR=data/processed/multilingual
+make multilingual-data MANIFESTS="data/manifests/yoruba.json data/manifests/hausa.json data/manifests/igbo.json" DATA_DIR=data/processed/multilingual VOCAB_SIZE=65536
 ```
 
 The builder verifies each manifest's file hashes again, rejects unresolved audit
@@ -44,6 +44,12 @@ training and is called out by its distribution counts.
 make train CONFIG=configs/jagx-multilingual-laptop.json DATA_DIR=data/processed/multilingual
 make eval
 ```
+
+For the 2B architecture, prepare the tokenizer with exactly 65,536 entries as shown above.
+The trainer checks the tokenizer and every token ID against the model vocabulary before
+allocating the model; it refuses mismatches instead of training with unused or invalid IDs.
+The 25,000-character default is only a smoke-test budget, not enough data for meaningful
+2B pretraining. Increase it substantially and supply a large, audited corpus.
 
 The output `meta.json` records training and validation document counts by
 language. Keep a held-out evaluation set that is not used for tokenizer training
