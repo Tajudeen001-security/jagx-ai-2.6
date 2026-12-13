@@ -214,8 +214,9 @@ def build_streaming_corpus(
                         if used + len(ids) > max_tokens_per_language:
                             continue
                     writers[split].write(ids)
-                    stats[f"{split}_documents"] += 1
-                    stats[f"{split}_tokens"] += len(ids)
+                    stats_split = "validation" if split == "val" else split
+                    stats[f"{stats_split}_documents"] += 1
+                    stats[f"{stats_split}_tokens"] += len(ids)
                     file_record["documents_kept"] += 1
                 source_records.append(file_record)
     finally:
