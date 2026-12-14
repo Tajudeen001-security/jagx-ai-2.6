@@ -100,3 +100,35 @@ Implemented in the current 2B development branch: native language-model architec
 Not yet implemented or validated: production application-building agent, native vision/audio models, real-time camera pipeline, sensor fusion, CAD/CAE tools, robotics adapters, industrial machine control, autonomous vehicle/aircraft systems, safety kernel certification, and device-specific runtimes.
 
 The next practical build milestone after the data foundation is the sandboxed JagX software-building system, followed by native vision and audio foundations. Physical-world control must wait for dedicated safety architecture, simulation and specialist validation.
+
+
+## Natural human-quality voice requirement
+
+JagX Audio must include a native JagX speech-generation system designed for
+natural, conversational human-sounding speech rather than a robotic announcement
+voice. This is a product requirement, not a claim that voice synthesis exists
+today.
+
+The target experience must include:
+- Natural prosody: context-aware intonation, stress, rhythm, pauses and smooth
+  phrase transitions; avoid flat, repetitive pitch and mechanical timing.
+- Expressive but controlled delivery: warmth, appropriate emotion and speaking
+  pace without exaggerated acting or artificial enthusiasm.
+- Conversational turn-taking: low-latency streaming, interruption handling,
+  barge-in, and natural response timing.
+- Clear pronunciation across supported languages and accents, with dedicated
+  evaluation for Nigerian English and supported Nigerian languages such as
+  Yoruba, Igbo and Hausa as training data and consented speakers permit.
+- Voice consistency within a session, with user-selectable voice characteristics
+  and speaking rate; do not imitate a real person's identifiable voice without
+  explicit authorization.
+- Accessibility controls: captions/transcripts, speed adjustment, mute and
+  clear microphone permission indicators.
+- Quality gates: blind human listening tests for naturalness, intelligibility,
+  pronunciation and emotional appropriateness; measure latency and word error
+  rates for speech recognition separately from speech-generation quality.
+
+Implementation must use JagX-owned/native audio models and datasets with
+documented consent and licensing. No external AI voice provider fallback is
+part of the native-only architecture. Until the native speech model is built
+and evaluated, JagX must not advertise natural voice conversation as available.

@@ -6,6 +6,7 @@ import json
 import math
 import os
 import random
+import signal
 import tempfile
 import time
 import warnings
@@ -27,6 +28,14 @@ from .tokenizer import BPETokenizer
 
 
 CHECKPOINT_VERSION = 3
+_STOP_REQUESTED = False
+
+
+def _request_graceful_stop(signum, frame) -> None:
+    """Defer SIGINT/SIGTERM shutdown until the next coordinated checkpoint."""
+    global _STOP_REQUESTED
+    _STOP_REQUESTED = True
+
 
 
 
@@ -447,7 +456,9 @@ def _train_impl(
             )
             history.append({"step": step, "train_loss": accumulated_loss, "lr": learning_rate})
 
-        if (step + 1) % tcfg.eval_interval == 0 or step == tcfg.max_steps - 1:
+        if ((step + 1) % tcfg.eval_interval == 0
+                or step == tcfg.max_steps - 1
+                or _STOP_REQUESTED):
             local_rng_state = _capture_rng_state(batch_rng, device)
             if world_size > 1:
                 gathered_rng_states = [None for _ in range(world_size)]
@@ -461,6 +472,7 @@ def _train_impl(
                 print(f"[jagx] evaluation @ {step}: {metrics}")
                 history.append({"step": step, **metrics})
                 is_best = metrics["val_loss"] < best_val
+                requested_stop = _STOP_REQUESTED
                 if is_best:
                     best_val = metrics["val_loss"]
                     best_step = step
@@ -471,7 +483,10 @@ def _train_impl(
                         tcfg.early_stop_patience
                         and no_improve >= tcfg.early_stop_patience
                     )
-                    if should_stop:
+                    if requested_stop:
+                        should_stop = True
+                        print("[jagx] graceful stop requested; saving a resumable checkpoint")
+                    if should_stop and not requested_stop:
                         print(f"[jagx] early stop: validation plateau (best {best_val:.4f} at {best_step})")
                 if strategy == "ddp" or world_size == 1:
                     checkpoint = {
@@ -518,7 +533,7 @@ def _train_impl(
                     is_best=is_best,
                 )
             elif world_size > 1:
-                stop_flag = torch.tensor([1 if should_stop else 0], device=device, dtype=torch.int32)
+                stop_flag = torch.tensor([1 if should_stop or _STOP_REQUESTED else 0], device=device, dtype=torch.int32)
                 dist.broadcast(stop_flag, src=0)
                 should_stop = bool(stop_flag.item())
             if should_stop:
@@ -568,6 +583,13 @@ def train(
     resume: str | None = None,
 ) -> dict:
     """Train on one device or under torchrun with DistributedDataParallel."""
+    global _STOP_REQUESTED
+    _STOP_REQUESTED = False
+    previous_signal_handlers = {}
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        previous_signal_handlers[signum] = signal.getsignal(signum)
+        signal.signal(signum, _request_graceful_stop)
+
     world_size = int(os.environ.get("WORLD_SIZE", "1"))
     rank = int(os.environ.get("RANK", "0"))
     local_rank = int(os.environ.get("LOCAL_RANK", "0"))
@@ -595,6 +617,8 @@ def train(
             _fsdp_host_memory_preflight(mcfg, world_size, rank=rank)
         return _train_impl(mcfg, tcfg, data_dir, device, rank, world_size, resume=resume)
     finally:
+        for signum, previous_handler in previous_signal_handlers.items():
+            signal.signal(signum, previous_handler)
         if initialized_here and dist.is_initialized():
             dist.destroy_process_group()
 
