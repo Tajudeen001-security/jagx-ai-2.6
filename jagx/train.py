@@ -5,6 +5,8 @@ import argparse
 import json
 import math
 import os
+import random
+import tempfile
 import time
 from contextlib import nullcontext
 from pathlib import Path
@@ -21,6 +23,47 @@ from .config import ModelConfig, TrainConfig
 from .data import batch_iterator, load_shards
 from .model import JagXModel
 from .tokenizer import BPETokenizer
+
+
+CHECKPOINT_VERSION = 2
+
+
+def _capture_rng_state(batch_rng: np.random.Generator, device: torch.device) -> dict:
+    state = {
+        "python": random.getstate(),
+        "numpy_global": np.random.get_state(),
+        "numpy_batch": batch_rng.bit_generator.state,
+        "torch_cpu": torch.get_rng_state(),
+    }
+    if device.type == "cuda":
+        state["torch_cuda"] = torch.cuda.get_rng_state(device)
+    return state
+
+
+def _restore_rng_state(state: dict, batch_rng: np.random.Generator, device: torch.device) -> None:
+    random.setstate(state["python"])
+    np.random.set_state(state["numpy_global"])
+    batch_rng.bit_generator.state = state["numpy_batch"]
+    torch.set_rng_state(state["torch_cpu"])
+    if device.type == "cuda" and "torch_cuda" in state:
+        torch.cuda.set_rng_state(state["torch_cuda"], device)
+
+
+def _atomic_torch_save(payload: dict, destination: Path) -> None:
+    """Serialize beside the destination, then atomically replace the old file."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=str(destination.parent)
+    )
+    os.close(fd)
+    try:
+        torch.save(payload, temporary)
+        with open(temporary, "rb") as handle:
+            os.fsync(handle.fileno())
+        os.replace(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def lr_at(step: int, cfg: TrainConfig) -> float:
@@ -152,15 +195,37 @@ def _train_impl(
     )
 
     start_step = 0
+    batch_rng = np.random.default_rng(tcfg.seed + rank)
+    iterator = batch_iterator(
+        train_ids, tcfg.batch_size, mcfg.max_seq_len, seed=tcfg.seed + rank,
+        rng=batch_rng,
+    )
+    resume_rng_states = None
     if resume:
         checkpoint = torch.load(resume, map_location=device, weights_only=False)
+        version = int(checkpoint.get("checkpoint_version", 1))
+        if version > CHECKPOINT_VERSION:
+            raise RuntimeError(
+                f"Checkpoint version {version} is newer than this JagX trainer "
+                f"(supports through {CHECKPOINT_VERSION})."
+            )
+        if checkpoint.get("model_config") != mcfg.to_dict():
+            raise RuntimeError("Resume checkpoint model_config does not match the active model config.")
         model.load_state_dict(checkpoint["model"])
         optimizer.load_state_dict(checkpoint["optimizer"])
-        start_step = checkpoint["step"] + 1
+        start_step = int(checkpoint["step"]) + 1
+        resume_rng_states = checkpoint.get("rng_states")
         if rank == 0:
             print(f"[jagx] resumed from {resume} at step {start_step}")
-
-    iterator = batch_iterator(train_ids, tcfg.batch_size, mcfg.max_seq_len, seed=tcfg.seed + rank)
+    if resume_rng_states:
+        if rank >= len(resume_rng_states):
+            raise RuntimeError(
+                "Checkpoint was saved with fewer distributed ranks than this resume run; "
+                "resume with the original world size."
+            )
+        _restore_rng_state(resume_rng_states[rank], batch_rng, device)
+    elif resume and rank == 0:
+        print("[jagx] legacy checkpoint: RNG state unavailable; continuing with seeded sampler state")
     history: list[dict] = []
     started = time.time()
     model.train()
@@ -203,25 +268,35 @@ def _train_impl(
             history.append({"step": step, "train_loss": accumulated_loss, "lr": learning_rate})
 
         if (step + 1) % tcfg.eval_interval == 0 or step == tcfg.max_steps - 1:
+            local_rng_state = _capture_rng_state(batch_rng, device)
+            if world_size > 1:
+                gathered_rng_states = [None for _ in range(world_size)]
+                dist.all_gather_object(gathered_rng_states, local_rng_state)
+            else:
+                gathered_rng_states = [local_rng_state]
             should_stop = False
             if rank == 0:
                 metrics = evaluate(model, val_ids, mcfg, tcfg)
                 print(f"[jagx] evaluation @ {step}: {metrics}")
                 history.append({"step": step, **metrics})
                 checkpoint = {
+                    "checkpoint_version": CHECKPOINT_VERSION,
                     "model": model.state_dict(),
                     "optimizer": optimizer.state_dict(),
                     "step": step,
                     "model_config": mcfg.to_dict(),
                     "train_config": tcfg.to_dict(),
+                    "world_size": world_size,
+                    "rng_states": gathered_rng_states,
                 }
-                torch.save(checkpoint, out / "checkpoint.pt")
+                _atomic_torch_save(checkpoint, out / "checkpoint.pt")
                 if metrics["val_loss"] < best_val:
                     best_val = metrics["val_loss"]
                     best_step = step
                     no_improve = 0
-                    torch.save(
-                        {"model": model.state_dict(), "model_config": mcfg.to_dict(),
+                    _atomic_torch_save(
+                        {"checkpoint_version": CHECKPOINT_VERSION,
+                         "model": model.state_dict(), "model_config": mcfg.to_dict(),
                          "train_config": tcfg.to_dict(), "step": step},
                         out / "checkpoint_best.pt",
                     )
@@ -249,10 +324,13 @@ def _train_impl(
 
     if (out / "checkpoint_best.pt").exists():
         best = torch.load(out / "checkpoint_best.pt", map_location=device, weights_only=False)
-        torch.save(
-            {"model": best["model"], "optimizer": optimizer.state_dict(),
+        _atomic_torch_save(
+            {"checkpoint_version": CHECKPOINT_VERSION,
+             "model": best["model"], "optimizer": optimizer.state_dict(),
              "step": best["step"], "model_config": mcfg.to_dict(),
-             "train_config": tcfg.to_dict()},
+             "train_config": tcfg.to_dict(), "world_size": world_size,
+             "rng_states": gathered_rng_states if "gathered_rng_states" in locals()
+                 else [_capture_rng_state(batch_rng, device)]},
             out / "checkpoint.pt",
         )
         model.load_state_dict(best["model"])
