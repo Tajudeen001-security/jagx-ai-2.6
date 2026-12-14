@@ -28,9 +28,10 @@ to every rank.
 - DDP replicates the model on every GPU. It improves throughput but does not
   split model weights or optimizer states across GPUs. It therefore does not
   make a 2B model fit on several smaller GPUs.
-- For model/optimizer-state sharding, JagX still needs a separately tested FSDP
-  implementation and multi-node orchestration. Do not lower the memory gate
-  based only on GPU count.
+- JagX now includes an optional FSDP2 model/optimizer-state sharding path; its
+  CUDA/NCCL integration test must pass on the target host before production use.
+  Multi-node orchestration remains outside this single-node launcher. Do not lower
+  the memory gate based only on GPU count.
 - Keep checkpoints and corpus data on storage visible to every process.
 - Do not run multi-GPU training on production inference hardware.
 
