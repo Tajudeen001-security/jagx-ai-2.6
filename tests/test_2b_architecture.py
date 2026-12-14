@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 
 from jagx.config import ModelConfig, TrainConfig
 from jagx.train import _preflight, train
@@ -94,3 +95,19 @@ def test_fsdp_host_init_memory_estimate_rejects_invalid_inputs():
         _estimate_fsdp_host_init_bytes(0, 2)
     with pytest.raises(ValueError, match="invalid"):
         _estimate_fsdp_host_init_bytes(1_000, 1)
+
+
+
+def test_fsdp2_parameter_device_check_accepts_expected_device():
+    from jagx.train import _assert_fsdp2_parameters_on_device
+
+    model = torch.nn.Linear(4, 4)
+    _assert_fsdp2_parameters_on_device(model, torch.device("cpu"))
+
+
+def test_fsdp2_parameter_device_check_rejects_misplaced_parameters():
+    from jagx.train import _assert_fsdp2_parameters_on_device
+
+    model = torch.nn.Linear(4, 4, device="meta")
+    with pytest.raises(RuntimeError, match="parameter placement failed"):
+        _assert_fsdp2_parameters_on_device(model, torch.device("cpu"))

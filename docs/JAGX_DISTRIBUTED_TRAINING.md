@@ -115,3 +115,17 @@ This CPU-first initialization change is not yet validated on CUDA hardware.
 The two-GPU FSDP2 smoke test now follows the same CPU-construction path. Keep
 the 70 GiB per-GPU preflight unchanged until the smoke test and representative
 memory measurements pass.
+
+
+## FSDP2 placement and RAM diagnostics
+
+Before model allocation, rank zero reports the estimated CPU initialization
+requirement both per rank and in aggregate. The preflight compares the aggregate
+estimate with Linux `MemAvailable`; if the value cannot be read, it emits a
+warning and does not claim that the check passed.
+
+Immediately after `fully_shard`, every named model parameter is checked
+against that process's assigned CUDA device. A placement mismatch stops the
+run before optimizer construction, with the first mismatched parameter names
+included in the error. This is an early structural check only; it does not
+replace the two-GPU CUDA/NCCL smoke test.

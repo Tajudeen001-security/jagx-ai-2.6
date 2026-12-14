@@ -38,9 +38,39 @@ def _estimate_fsdp_host_init_bytes(num_params: int, world_size: int,
     return math.ceil(num_params * 4 * world_size * safety_factor)
 
 
-def _fsdp_host_memory_preflight(mcfg: ModelConfig, world_size: int) -> None:
+def _assert_fsdp2_parameters_on_device(model: torch.nn.Module,
+                                       expected_device: torch.device) -> None:
+    """Fail early if FSDP2 leaves any model parameter off its assigned GPU."""
+    misplaced = []
+    parameter_count = 0
+    for name, parameter in model.named_parameters():
+        parameter_count += 1
+        if parameter.device != expected_device:
+            misplaced.append(f"{name}={parameter.device}")
+            if len(misplaced) == 5:
+                break
+    if parameter_count == 0:
+        raise RuntimeError("FSDP2 model has no parameters after sharding.")
+    if misplaced:
+        examples = ", ".join(misplaced)
+        raise RuntimeError(
+            f"FSDP2 parameter placement failed: expected {expected_device}; "
+            f"found parameters on other devices ({examples})."
+        )
+
+
+def _fsdp_host_memory_preflight(mcfg: ModelConfig, world_size: int,
+                                rank: int = 0) -> None:
     """Refuse CPU-first FSDP initialization when Linux reports insufficient RAM."""
-    required = _estimate_fsdp_host_init_bytes(mcfg.num_params(), world_size)
+    num_params = mcfg.num_params()
+    per_rank_required = math.ceil(num_params * 4 * 1.5)
+    required = _estimate_fsdp_host_init_bytes(num_params, world_size)
+    if rank == 0:
+        print(
+            "[jagx] FSDP2 CPU-init RAM estimate: "
+            f"{per_rank_required / (1024 ** 3):.2f} GiB per rank; "
+            f"{required / (1024 ** 3):.2f} GiB aggregate for {world_size} ranks."
+        )
     try:
         with open("/proc/meminfo", "r", encoding="ascii") as handle:
             fields = {}
@@ -56,7 +86,8 @@ def _fsdp_host_memory_preflight(mcfg: ModelConfig, world_size: int) -> None:
         warnings.warn(
             "Could not read /proc/meminfo; CPU-first FSDP initialization may "
             "need about "
-            f"{required / (1024 ** 3):.1f} GiB of available host RAM.",
+            f"{per_rank_required / (1024 ** 3):.2f} GiB per rank "
+            f"({required / (1024 ** 3):.2f} GiB aggregate).",
             RuntimeWarning,
         )
         return
@@ -64,8 +95,15 @@ def _fsdp_host_memory_preflight(mcfg: ModelConfig, world_size: int) -> None:
         raise RuntimeError(
             "Insufficient available host RAM for CPU-first FSDP2 initialization: "
             f"{available / (1024 ** 3):.1f} GiB available; estimated requirement "
-            f"{required / (1024 ** 3):.1f} GiB "
-            f"({world_size} full FP32 model copies plus 50% headroom)."
+            f"{required / (1024 ** 3):.2f} GiB aggregate "
+            f"({per_rank_required / (1024 ** 3):.2f} GiB per rank, "
+            f"{world_size} full FP32 model copies plus 50% headroom)."
+        )
+    if rank == 0:
+        print(
+            "[jagx] FSDP2 host-memory preflight passed: "
+            f"{available / (1024 ** 3):.2f} GiB available; "
+            f"{required / (1024 ** 3):.2f} GiB estimated."
         )
 
 
@@ -298,6 +336,7 @@ def _train_impl(
         # Keep the full initial model on host RAM; FSDP2 shards parameters onto
         # the CUDA device during fully_shard, avoiding a full-model GPU peak.
         model = _apply_fsdp2(JagXModel(mcfg))
+        _assert_fsdp2_parameters_on_device(model, device)
     else:
         model = JagXModel(mcfg).to(device)
     if rank == 0:
@@ -553,7 +592,7 @@ def train(
     try:
         _preflight(mcfg, TrainConfig(**{**tcfg.to_dict(), "device": str(device)}))
         if tcfg.distributed_strategy == "fsdp":
-            _fsdp_host_memory_preflight(mcfg, world_size)
+            _fsdp_host_memory_preflight(mcfg, world_size, rank=rank)
         return _train_impl(mcfg, tcfg, data_dir, device, rank, world_size, resume=resume)
     finally:
         if initialized_here and dist.is_initialized():
