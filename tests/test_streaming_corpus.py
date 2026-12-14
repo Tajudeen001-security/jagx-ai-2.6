@@ -92,6 +92,28 @@ def test_streaming_builder_deduplicates_globally_without_in_memory_hash_set(tmp_
     assert result["languages"]["yo"]["duplicate_documents"] == 1
     assert not list(output.glob(".jagx-dedup-*"))
 
+
+def test_token_cap_does_not_consume_reserved_validation_split(tmp_path: Path):
+    manifest = _manifest(
+        tmp_path, "yo-cap.txt", "yo",
+        "Long document " * 200 + "\\n\\nBawo ni o se wa?\\n\\nA n ko ede Yoruba.",
+    )
+    tokenizer = tmp_path / "tokenizer.json"
+    _tokenizer(tokenizer)
+    model_tokenizer = BPETokenizer.load(tokenizer)
+    cap = (
+        len(model_tokenizer.encode("Bawo ni o se wa?", add_bos=True, add_eos=True))
+        + len(model_tokenizer.encode("A n ko ede Yoruba.", add_bos=True, add_eos=True))
+    )
+    result = build_streaming_corpus(
+        [str(manifest)], str(tokenizer), str(tmp_path / "out"),
+        allowed_licenses={"CC0"}, val_fraction=0.5, shard_tokens=20,
+        max_tokens_per_language=cap,
+    )
+    stats = result["languages"]["yo"]
+    assert stats["validation_documents"] == 1
+    assert stats["train_documents"] == 1
+
 def test_load_shards_reads_across_boundaries(tmp_path: Path):
     np.asarray([1, 2, 3], dtype=np.uint16).tofile(tmp_path / "train-00000.bin")
     np.asarray([4, 5, 6, 7], dtype=np.uint16).tofile(tmp_path / "train-00001.bin")
