@@ -488,6 +488,9 @@ def _train_impl(
                         print("[jagx] graceful stop requested; saving a resumable checkpoint")
                     if should_stop and not requested_stop:
                         print(f"[jagx] early stop: validation plateau (best {best_val:.4f} at {best_step})")
+                if requested_stop:
+                    should_stop = True
+                    print("[jagx] graceful stop requested; checkpoint saved before exit")
                 if strategy == "ddp" or world_size == 1:
                     checkpoint = {
                         "checkpoint_version": CHECKPOINT_VERSION,
