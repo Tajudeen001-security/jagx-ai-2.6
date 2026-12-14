@@ -5,6 +5,7 @@ This tiny test validates FSDP2 mechanics, not 2B memory fit.
 """
 from __future__ import annotations
 
+import copy
 import os
 import shutil
 import tempfile
@@ -33,6 +34,27 @@ def _training_step(model, optimizer, tokens, targets, device) -> float:
     _fsdp_clip_grad_norm(model, max_norm=1.0, device=device)
     optimizer.step()
     return float(loss.detach().float().item())
+
+
+def _assert_nested_equal(actual, expected, path="optimizer_state") -> None:
+    if isinstance(expected, dict):
+        if not isinstance(actual, dict) or actual.keys() != expected.keys():
+            raise RuntimeError(f"{path}: mapping keys differ after checkpoint restore")
+        for key in expected:
+            _assert_nested_equal(actual[key], expected[key], f"{path}.{key}")
+        return
+    if isinstance(expected, (list, tuple)):
+        if type(actual) is not type(expected) or len(actual) != len(expected):
+            raise RuntimeError(f"{path}: sequence shape differs after checkpoint restore")
+        for index, (left, right) in enumerate(zip(actual, expected)):
+            _assert_nested_equal(left, right, f"{path}[{index}]")
+        return
+    if isinstance(expected, torch.Tensor):
+        if not isinstance(actual, torch.Tensor) or not torch.equal(actual, expected):
+            raise RuntimeError(f"{path}: tensor values differ after checkpoint restore")
+        return
+    if actual != expected:
+        raise RuntimeError(f"{path}: value differs after checkpoint restore")
 
 
 def main() -> None:
@@ -82,6 +104,7 @@ def main() -> None:
         _fsdp_save_checkpoint(
             model, optimizer, checkpoint_dir, metadata, latest_pointer, is_best=False
         )
+        saved_optimizer_state = copy.deepcopy(optimizer.state_dict())
 
         _training_step(model, optimizer, tokens, targets, device)
         restored = _fsdp_load_checkpoint(
@@ -100,6 +123,7 @@ def main() -> None:
             raise RuntimeError(f"Checkpoint restore mismatch: max error={max_error.item():.3e}")
         if not optimizer.state:
             raise RuntimeError("Optimizer state was not restored.")
+        _assert_nested_equal(optimizer.state_dict(), saved_optimizer_state)
         if rank == 0:
             print(
                 "[jagx-fsdp2-smoke] PASS "
