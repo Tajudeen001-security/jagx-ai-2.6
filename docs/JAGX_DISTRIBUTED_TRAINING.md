@@ -37,3 +37,40 @@ to every rank.
 The Vercel Sandbox used for CPU-side tests is not a CUDA training host. A successful
 unit-test run does not demonstrate that GPU training has started or that the 2B
 model fits a given machine.
+
+
+## FSDP2 sharded training (PyTorch 2.15)
+
+FSDP2 is an optional strategy in the dedicated 2B profile. It applies
+`fully_shard` bottom-up to each transformer block and then the root model.
+This shards parameters, gradients and optimizer state across the participating
+CUDA ranks. The optimizer is created only after sharding.
+
+Launch on one host:
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 make train-2b-fsdp GPUS=4 DATA_DIR=data/processed/jagx-streaming
+```
+
+FSDP checkpoints use PyTorch Distributed Checkpoint (DCP): every rank participates
+in saving/loading sharded model and optimizer state. Each evaluation writes a
+step-specific checkpoint directory; an atomic latest/best pointer is published
+only after the distributed save completes. Resume with:
+
+```bash
+torchrun --standalone --nproc_per_node=4 -m jagx.train \
+  --config configs/jagx-2b-fsdp.json \
+  --data-dir data/processed/jagx-streaming \
+  --resume runs/jagx-2b-native-fsdp/checkpoint_fsdp_latest.pt
+```
+
+The FSDP profile retains the conservative per-GPU memory preflight. Sharding
+reduces persistent per-rank parameter, gradient and optimizer-state storage,
+but each transformer block still needs its unsharded working parameters during
+computation, plus activations and communication buffers. Do not lower the
+preflight until measured on the target GPU topology. Resume currently requires
+the same world size because per-rank sampler RNG states are restored exactly.
+
+FSDP2/DCP runtime validation on CUDA hardware is still required before treating
+this strategy as production-ready. The CPU-only smoke-test environment cannot
+prove GPU memory fit, NCCL stability, or throughput.

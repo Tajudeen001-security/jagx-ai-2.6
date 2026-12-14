@@ -80,10 +80,13 @@ class TrainConfig:
     precision: str = "fp32"
     min_cuda_memory_gb: float = 0.0
     min_train_tokens: int = 0
+    distributed_strategy: str = "ddp"
 
     def __post_init__(self) -> None:
         if self.precision not in {"fp32", "bf16"}:
             raise ValueError("precision must be fp32 or bf16")
+        if self.distributed_strategy not in {"ddp", "fsdp"}:
+            raise ValueError("distributed_strategy must be ddp or fsdp")
         if self.min_cuda_memory_gb < 0:
             raise ValueError("min_cuda_memory_gb cannot be negative")
         if self.min_train_tokens < 0:

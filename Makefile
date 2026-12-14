@@ -28,7 +28,8 @@ help:
 	@echo "  make multilingual-data MANIFESTS='yo.json ha.json ig.json'  legacy small-corpus builder"
 	@echo "  make streaming-data MANIFESTS='...' TOKENIZER=... ALLOWED_LICENSES='CC0'  stream audited shards"
 	@echo "  make train-2b DATA_DIR=data/processed/jagx-streaming  train 2B on one qualified GPU"
-	@echo "  make train-2b-multi GPUS=4 DATA_DIR=data/processed/jagx-streaming  distributed 2B training with torchrun"
+	@echo "  make train-2b-multi GPUS=4 DATA_DIR=data/processed/jagx-streaming  DDP 2B training"
+	@echo "  make train-2b-fsdp GPUS=4 DATA_DIR=data/processed/jagx-streaming  FSDP2 sharded 2B training"
 	@echo "  make test          run the test suite"
 	@echo "  make clean         remove generated training artifacts"
 
@@ -72,6 +73,10 @@ train-2b:
 train-2b-multi:
 	@if [ $(GPUS) -lt 2 ]; then echo "Set GPUS to at least 2"; exit 2; fi
 	torchrun --standalone --nproc_per_node=$(GPUS) -m jagx.train --config configs/jagx-2b-native.json --data-dir $(DATA_DIR)
+
+train-2b-fsdp:
+	@if [ $(GPUS) -lt 2 ]; then echo "Set GPUS to at least 2"; exit 2; fi
+	torchrun --standalone --nproc_per_node=$(GPUS) -m jagx.train --config configs/jagx-2b-fsdp.json --data-dir $(DATA_DIR)
 
 own-train: audit-corpus validate-corpus
 	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)

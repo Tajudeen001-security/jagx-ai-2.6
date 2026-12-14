@@ -25,7 +25,67 @@ from .model import JagXModel
 from .tokenizer import BPETokenizer
 
 
-CHECKPOINT_VERSION = 2
+CHECKPOINT_VERSION = 3
+
+
+def _apply_fsdp2(model: JagXModel) -> JagXModel:
+    """Shard transformer blocks bottom-up using the pinned PyTorch FSDP2 API."""
+    try:
+        from torch.distributed.fsdp import fully_shard, MixedPrecisionPolicy
+    except ImportError as exc:
+        raise RuntimeError("FSDP2 requires the pinned PyTorch 2.15 runtime.") from exc
+    policy = MixedPrecisionPolicy(
+        param_dtype=torch.bfloat16,
+        reduce_dtype=torch.float32,
+        cast_forward_inputs=True,
+    )
+    for block in model.blocks:
+        fully_shard(block, mp_policy=policy)
+    fully_shard(model, mp_policy=policy)
+    return model
+
+
+def _fsdp_state_dict(model, optimizer):
+    from torch.distributed.checkpoint.state_dict import get_state_dict
+    return get_state_dict(model, optimizer)
+
+
+def _fsdp_save_checkpoint(model, optimizer, checkpoint_dir: Path, metadata: dict,
+                          latest_pointer: Path, best_pointer: Path | None = None,
+                          is_best: bool = False) -> None:
+    import torch.distributed.checkpoint as dcp
+    model_state, optimizer_state = _fsdp_state_dict(model, optimizer)
+    dcp.save(
+        {"model": model_state, "optimizer": optimizer_state},
+        checkpoint_id=str(checkpoint_dir),
+    )
+    dist.barrier()
+    if dist.get_rank() == 0:
+        payload = {**metadata, "checkpoint_dir": checkpoint_dir.name}
+        _atomic_torch_save(payload, latest_pointer)
+        if is_best and best_pointer is not None:
+            _atomic_torch_save(payload, best_pointer)
+    dist.barrier()
+
+
+def _fsdp_load_checkpoint(model, optimizer, pointer: Path, out_dir: Path,
+                          expected_model_config: dict, world_size: int) -> dict:
+    import torch.distributed.checkpoint as dcp
+    from torch.distributed.checkpoint.state_dict import set_state_dict
+    metadata = torch.load(pointer, map_location="cpu", weights_only=False)
+    if metadata.get("model_config") != expected_model_config:
+        raise RuntimeError("FSDP checkpoint model_config does not match the active model config.")
+    if int(metadata.get("world_size", -1)) != world_size:
+        raise RuntimeError("FSDP resume currently requires the original world size to restore per-rank RNG state.")
+    model_state, optimizer_state = _fsdp_state_dict(model, optimizer)
+    state = {"model": model_state, "optimizer": optimizer_state}
+    dcp.load(state, checkpoint_id=str(out_dir / metadata["checkpoint_dir"]))
+    set_state_dict(
+        model, optimizer,
+        model_state_dict=state["model"],
+        optim_state_dict=state["optimizer"],
+    )
+    return metadata
 
 
 def _capture_rng_state(batch_rng: np.random.Generator, device: torch.device) -> dict:
@@ -169,11 +229,16 @@ def _train_impl(
 
     model = JagXModel(mcfg).to(device)
     n_params = model.num_params()
+    strategy = tcfg.distributed_strategy
+    if strategy == "fsdp":
+        if world_size < 2 or device.type != "cuda":
+            raise RuntimeError("FSDP2 training requires torchrun with at least two CUDA ranks.")
+        model = _apply_fsdp2(model)
     if rank == 0:
-        print(f"[jagx] native parameters: {n_params:,}  device={device} precision={tcfg.precision} world_size={world_size}")
+        print(f"[jagx] native parameters: {n_params:,}  device={device} precision={tcfg.precision} strategy={strategy} world_size={world_size}")
         print(f"[jagx] train tokens: {len(train_ids):,}  validation tokens: {len(val_ids):,}")
     train_model = model
-    if world_size > 1:
+    if world_size > 1 and strategy == "ddp":
         train_model = DistributedDataParallel(
             model,
             device_ids=[device.index] if device.type == "cuda" else None,
@@ -201,18 +266,24 @@ def _train_impl(
         rng=batch_rng,
     )
     resume_rng_states = None
+    checkpoint = None
     if resume:
-        checkpoint = torch.load(resume, map_location=device, weights_only=False)
-        version = int(checkpoint.get("checkpoint_version", 1))
-        if version > CHECKPOINT_VERSION:
-            raise RuntimeError(
-                f"Checkpoint version {version} is newer than this JagX trainer "
-                f"(supports through {CHECKPOINT_VERSION})."
+        if strategy == "fsdp":
+            checkpoint = _fsdp_load_checkpoint(
+                model, optimizer, Path(resume), out, mcfg.to_dict(), world_size
             )
-        if checkpoint.get("model_config") != mcfg.to_dict():
-            raise RuntimeError("Resume checkpoint model_config does not match the active model config.")
-        model.load_state_dict(checkpoint["model"])
-        optimizer.load_state_dict(checkpoint["optimizer"])
+        else:
+            checkpoint = torch.load(resume, map_location=device, weights_only=False)
+            version = int(checkpoint.get("checkpoint_version", 1))
+            if version > CHECKPOINT_VERSION:
+                raise RuntimeError(
+                    f"Checkpoint version {version} is newer than this JagX trainer "
+                    f"(supports through {CHECKPOINT_VERSION})."
+                )
+            if checkpoint.get("model_config") != mcfg.to_dict():
+                raise RuntimeError("Resume checkpoint model_config does not match the active model config.")
+            model.load_state_dict(checkpoint["model"])
+            optimizer.load_state_dict(checkpoint["optimizer"])
         start_step = int(checkpoint["step"]) + 1
         resume_rng_states = checkpoint.get("rng_states")
         if rank == 0:
@@ -276,31 +347,16 @@ def _train_impl(
             else:
                 gathered_rng_states = [local_rng_state]
             should_stop = False
+            is_best = False
+            metrics = evaluate(model, val_ids, mcfg, tcfg) if strategy == "fsdp" or rank == 0 else None
             if rank == 0:
-                metrics = evaluate(model, val_ids, mcfg, tcfg)
                 print(f"[jagx] evaluation @ {step}: {metrics}")
                 history.append({"step": step, **metrics})
-                checkpoint = {
-                    "checkpoint_version": CHECKPOINT_VERSION,
-                    "model": model.state_dict(),
-                    "optimizer": optimizer.state_dict(),
-                    "step": step,
-                    "model_config": mcfg.to_dict(),
-                    "train_config": tcfg.to_dict(),
-                    "world_size": world_size,
-                    "rng_states": gathered_rng_states,
-                }
-                _atomic_torch_save(checkpoint, out / "checkpoint.pt")
-                if metrics["val_loss"] < best_val:
+                is_best = metrics["val_loss"] < best_val
+                if is_best:
                     best_val = metrics["val_loss"]
                     best_step = step
                     no_improve = 0
-                    _atomic_torch_save(
-                        {"checkpoint_version": CHECKPOINT_VERSION,
-                         "model": model.state_dict(), "model_config": mcfg.to_dict(),
-                         "train_config": tcfg.to_dict(), "step": step},
-                        out / "checkpoint_best.pt",
-                    )
                 else:
                     no_improve += 1
                     should_stop = bool(
@@ -309,28 +365,76 @@ def _train_impl(
                     )
                     if should_stop:
                         print(f"[jagx] early stop: validation plateau (best {best_val:.4f} at {best_step})")
-            if world_size > 1:
-                stop_flag = torch.tensor(
-                    [1 if should_stop else 0], device=device, dtype=torch.int32
+                if strategy == "ddp" or world_size == 1:
+                    checkpoint = {
+                        "checkpoint_version": CHECKPOINT_VERSION,
+                        "model": model.state_dict(),
+                        "optimizer": optimizer.state_dict(),
+                        "step": step,
+                        "model_config": mcfg.to_dict(),
+                        "train_config": tcfg.to_dict(),
+                        "world_size": world_size,
+                        "rng_states": gathered_rng_states,
+                    }
+                    _atomic_torch_save(checkpoint, out / "checkpoint.pt")
+                    if is_best:
+                        _atomic_torch_save(
+                            {"checkpoint_version": CHECKPOINT_VERSION,
+                             "model": model.state_dict(), "model_config": mcfg.to_dict(),
+                             "train_config": tcfg.to_dict(), "step": step},
+                            out / "checkpoint_best.pt",
+                        )
+            if strategy == "fsdp":
+                flags = torch.tensor([int(should_stop), int(is_best)], device=device, dtype=torch.int32)
+                dist.broadcast(flags, src=0)
+                should_stop, is_best = bool(flags[0].item()), bool(flags[1].item())
+                checkpoint_dir = out / f"checkpoint_fsdp_step_{step:012d}"
+                metadata = {
+                    "checkpoint_version": CHECKPOINT_VERSION,
+                    "step": step,
+                    "model_config": mcfg.to_dict(),
+                    "train_config": tcfg.to_dict(),
+                    "world_size": world_size,
+                    "rng_states": gathered_rng_states,
+                }
+                _fsdp_save_checkpoint(
+                    model, optimizer, checkpoint_dir, metadata,
+                    out / "checkpoint_fsdp_latest.pt",
+                    out / "checkpoint_fsdp_best.pt",
+                    is_best=is_best,
                 )
+            elif world_size > 1:
+                stop_flag = torch.tensor([1 if should_stop else 0], device=device, dtype=torch.int32)
                 dist.broadcast(stop_flag, src=0)
                 should_stop = bool(stop_flag.item())
             if should_stop:
                 break
+
+    if strategy == "fsdp":
+        best_pointer = out / "checkpoint_fsdp_best.pt"
+        if best_pointer.exists():
+            best = _fsdp_load_checkpoint(
+                model, optimizer, best_pointer, out, mcfg.to_dict(), world_size
+            )
+            final_step = int(best["step"])
+        final_metrics = evaluate(model, val_ids, mcfg, tcfg)
+    else:
+        if rank != 0:
+            if world_size > 1:
+                dist.barrier()
+            return {"rank": rank, "status": "training_complete"}
+        if (out / "checkpoint_best.pt").exists():
+            best = torch.load(out / "checkpoint_best.pt", map_location=device, weights_only=False)
+            model.load_state_dict(best["model"])
+            final_step = best["step"]
+        final_metrics = evaluate(model, val_ids, mcfg, tcfg)
 
     if rank != 0:
         if world_size > 1:
             dist.barrier()
         return {"rank": rank, "status": "training_complete"}
 
-    if (out / "checkpoint_best.pt").exists():
-        best = torch.load(out / "checkpoint_best.pt", map_location=device, weights_only=False)
-        # Keep checkpoint.pt as the latest fully resumable state.
-        model.load_state_dict(best["model"])
-        final_step = best["step"]
-
     (out / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
-    final_metrics = evaluate(model, val_ids, mcfg, tcfg)
     summary = {
         "params": n_params, "steps": tcfg.max_steps, "best_step": final_step,
         "wall_seconds": round(time.time() - started, 1),
