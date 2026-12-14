@@ -75,11 +75,11 @@ def test_streaming_builder_detects_source_tampering(tmp_path: Path):
 def test_streaming_builder_deduplicates_globally_without_in_memory_hash_set(tmp_path: Path):
     first = _manifest(
         tmp_path, "first.txt", "yo",
-        "E kaaro gbogbo eniyan.\\n\\nBawo ni o se wa?",
+        "E kaaro gbogbo eniyan.\n\nBawo ni o se wa?",
     )
     second = _manifest(
         tmp_path, "second.txt", "yo",
-        "E   kaaro   gbogbo eniyan.\\n\\nA n ko ede Yoruba.",
+        "E   kaaro   gbogbo eniyan.\n\nA n ko ede Yoruba.",
     )
     tokenizer = tmp_path / "tokenizer.json"
     _tokenizer(tokenizer)
