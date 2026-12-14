@@ -230,8 +230,15 @@ def build_streaming_corpus(
                         stats["duplicate_documents"] += 1
                         continue
                     ids = tokenizer.encode(document, add_bos=True, add_eos=True)
+                    # Apply the token cap before assigning the reserved first
+                    # validation and second training examples. Otherwise a document
+                    # skipped by the cap could consume a reserved split slot.
+                    if max_tokens_per_language is not None:
+                        used = stats["train_tokens"] + stats["validation_tokens"]
+                        if used + len(ids) > max_tokens_per_language:
+                            continue
                     # Guarantee a train and validation example for every language
-                    # with at least two unique documents, without buffering the corpus.
+                    # with at least two accepted unique documents, without buffering.
                     language_unique_counts[language] += 1
                     if language_unique_counts[language] == 1:
                         split = "val"
@@ -239,10 +246,6 @@ def build_streaming_corpus(
                         split = "train"
                     else:
                         split = _split_for(digest, language, seed, val_fraction)
-                    if max_tokens_per_language is not None:
-                        used = stats["train_tokens"] + stats["validation_tokens"]
-                        if used + len(ids) > max_tokens_per_language:
-                            continue
                     writers[split].write(ids)
                     stats_split = "validation" if split == "val" else split
                     stats[f"{stats_split}_documents"] += 1
