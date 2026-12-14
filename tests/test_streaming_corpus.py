@@ -96,7 +96,7 @@ def test_streaming_builder_deduplicates_globally_without_in_memory_hash_set(tmp_
 def test_token_cap_does_not_consume_reserved_validation_split(tmp_path: Path):
     manifest = _manifest(
         tmp_path, "yo-cap.txt", "yo",
-        "Long document " * 200 + "\\n\\nBawo ni o se wa?\\n\\nA n ko ede Yoruba.",
+        "Long document " * 200 + "\n\nBawo ni o se wa?\n\nA n ko ede Yoruba.",
     )
     tokenizer = tmp_path / "tokenizer.json"
     _tokenizer(tokenizer)
