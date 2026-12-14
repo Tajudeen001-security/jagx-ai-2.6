@@ -301,9 +301,9 @@ def _train_impl(
     history: list[dict] = []
     started = time.time()
     model.train()
-    best_val = float("inf")
-    best_step = 0
-    no_improve = 0
+    best_val = float(checkpoint.get("best_val", float("inf"))) if checkpoint else float("inf")
+    best_step = int(checkpoint.get("best_step", 0)) if checkpoint else 0
+    no_improve = int(checkpoint.get("no_improve", 0)) if checkpoint else 0
     final_step = 0
 
     for step in range(start_step, tcfg.max_steps):
@@ -319,7 +319,7 @@ def _train_impl(
             y = torch.from_numpy(y).to(device)
             sync_context = (
                 train_model.no_sync()
-                if world_size > 1 and micro_step < tcfg.grad_accum - 1
+                if world_size > 1 and strategy == "ddp" and micro_step < tcfg.grad_accum - 1
                 else nullcontext()
             )
             with sync_context:
@@ -328,7 +328,10 @@ def _train_impl(
                 (loss / tcfg.grad_accum).backward()
             accumulated_loss += loss.detach().float().item() / tcfg.grad_accum
 
-        torch.nn.utils.clip_grad_norm_(model.parameters(), tcfg.grad_clip)
+        if strategy == "fsdp":
+            model.clip_grad_norm_(tcfg.grad_clip)
+        else:
+            torch.nn.utils.clip_grad_norm_(model.parameters(), tcfg.grad_clip)
         optimizer.step()
 
         if rank == 0 and (step % tcfg.log_interval == 0 or step == tcfg.max_steps - 1):
@@ -375,6 +378,9 @@ def _train_impl(
                         "train_config": tcfg.to_dict(),
                         "world_size": world_size,
                         "rng_states": gathered_rng_states,
+                        "best_val": best_val,
+                        "best_step": best_step,
+                        "no_improve": no_improve,
                     }
                     _atomic_torch_save(checkpoint, out / "checkpoint.pt")
                     if is_best:
@@ -396,6 +402,9 @@ def _train_impl(
                     "train_config": tcfg.to_dict(),
                     "world_size": world_size,
                     "rng_states": gathered_rng_states,
+                    "best_val": best_val,
+                    "best_step": best_step,
+                    "no_improve": no_improve,
                 }
                 _fsdp_save_checkpoint(
                     model, optimizer, checkpoint_dir, metadata,
