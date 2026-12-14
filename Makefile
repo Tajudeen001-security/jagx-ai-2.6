@@ -1,4 +1,4 @@
-.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b streaming-data train-2b-multi train-2b-fsdp
+.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b streaming-data train-2b-multi train-2b-fsdp fsdp-smoke
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -122,3 +122,8 @@ pipeline: data train eval
 clean:
 	rm -rf runs data/processed eval/results .pytest_cache
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
+
+
+fsdp-smoke:
+	@if [ $(GPUS) -ne 2 ]; then echo "The smoke test requires exactly GPUS=2"; exit 2; fi
+	CUDA_VISIBLE_DEVICES=0,1 torchrun --standalone --nproc_per_node=2 -m jagx.fsdp_smoke

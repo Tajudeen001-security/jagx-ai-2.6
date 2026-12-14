@@ -74,3 +74,23 @@ the same world size because per-rank sampler RNG states are restored exactly.
 FSDP2/DCP runtime validation on CUDA hardware is still required before treating
 this strategy as production-ready. The CPU-only smoke-test environment cannot
 prove GPU memory fit, NCCL stability, or throughput.
+
+
+## Two-GPU FSDP2 smoke test
+
+Run the architecture-level integration test on a CUDA host with exactly two
+visible GPUs:
+
+```bash
+make fsdp-smoke GPUS=2
+```
+
+It uses the real small `JagXModel` (including tied token embedding/output
+weights), applies the trainer's FSDP2 wrapper and gradient clipping, performs
+an optimizer update, saves sharded model and optimizer state with DCP, changes
+the model again, reloads the checkpoint, and checks that the original logits
+are restored. It does not need the 2B corpus or the 70 GiB preflight.
+
+This is a GPU/NCCL integration test, not a CPU substitute. It does not establish
+2B memory fit, throughput, long-run stability, or model quality. Adding the
+test to the repository does not mean it has been executed.
