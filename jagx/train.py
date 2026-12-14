@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import time
 from contextlib import nullcontext
 from pathlib import Path
@@ -14,6 +15,8 @@ from .runtime import configure_threads
 configure_threads()
 
 import torch
+import torch.distributed as dist
+from torch.nn.parallel import DistributedDataParallel
 from .config import ModelConfig, TrainConfig
 from .data import batch_iterator, load_shards
 from .model import JagXModel
@@ -79,15 +82,18 @@ def evaluate(model: JagXModel, val: np.ndarray, mcfg: ModelConfig, tcfg: TrainCo
     return {"val_loss": mean, "val_ppl": math.exp(min(mean, 20.0))}
 
 
-def train(
+def _train_impl(
     mcfg: ModelConfig,
     tcfg: TrainConfig,
     data_dir: str | Path,
+    device: torch.device,
+    rank: int = 0,
+    world_size: int = 1,
     resume: str | None = None,
 ) -> dict:
-    device = _preflight(mcfg, tcfg)
+    # Keep model initialization identical on every rank; vary only data sampling.
     torch.manual_seed(tcfg.seed)
-    np.random.seed(tcfg.seed)
+    np.random.seed(tcfg.seed + rank)
 
     data_dir = Path(data_dir)
     train_ids = load_shards(data_dir, "train")
@@ -120,8 +126,17 @@ def train(
 
     model = JagXModel(mcfg).to(device)
     n_params = model.num_params()
-    print(f"[jagx] native parameters: {n_params:,}  device={device} precision={tcfg.precision}")
-    print(f"[jagx] train tokens: {len(train_ids):,}  validation tokens: {len(val_ids):,}")
+    if rank == 0:
+        print(f"[jagx] native parameters: {n_params:,}  device={device} precision={tcfg.precision} world_size={world_size}")
+        print(f"[jagx] train tokens: {len(train_ids):,}  validation tokens: {len(val_ids):,}")
+    train_model = model
+    if world_size > 1:
+        train_model = DistributedDataParallel(
+            model,
+            device_ids=[device.index] if device.type == "cuda" else None,
+            output_device=device.index if device.type == "cuda" else None,
+            broadcast_buffers=False,
+        )
 
     decay, no_decay = [], []
     for _, parameter in model.named_parameters():
@@ -142,9 +157,10 @@ def train(
         model.load_state_dict(checkpoint["model"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         start_step = checkpoint["step"] + 1
-        print(f"[jagx] resumed from {resume} at step {start_step}")
+        if rank == 0:
+            print(f"[jagx] resumed from {resume} at step {start_step}")
 
-    iterator = batch_iterator(train_ids, tcfg.batch_size, mcfg.max_seq_len, seed=tcfg.seed)
+    iterator = batch_iterator(train_ids, tcfg.batch_size, mcfg.max_seq_len, seed=tcfg.seed + rank)
     history: list[dict] = []
     started = time.time()
     model.train()
@@ -160,19 +176,25 @@ def train(
         optimizer.zero_grad(set_to_none=True)
         accumulated_loss = 0.0
 
-        for _ in range(tcfg.grad_accum):
+        for micro_step in range(tcfg.grad_accum):
             x, y = next(iterator)
             x = torch.from_numpy(x).to(device)
             y = torch.from_numpy(y).to(device)
-            with _autocast(device, tcfg):
-                _, loss = model(x, y)
-            (loss / tcfg.grad_accum).backward()
+            sync_context = (
+                train_model.no_sync()
+                if world_size > 1 and micro_step < tcfg.grad_accum - 1
+                else nullcontext()
+            )
+            with sync_context:
+                with _autocast(device, tcfg):
+                    _, loss = train_model(x, y)
+                (loss / tcfg.grad_accum).backward()
             accumulated_loss += loss.detach().float().item() / tcfg.grad_accum
 
         torch.nn.utils.clip_grad_norm_(model.parameters(), tcfg.grad_clip)
         optimizer.step()
 
-        if step % tcfg.log_interval == 0 or step == tcfg.max_steps - 1:
+        if rank == 0 and (step % tcfg.log_interval == 0 or step == tcfg.max_steps - 1):
             elapsed = time.time() - started
             print(
                 f"[jagx] step {step:6d}/{tcfg.max_steps} loss {accumulated_loss:.4f} "
@@ -181,6 +203,12 @@ def train(
             history.append({"step": step, "train_loss": accumulated_loss, "lr": learning_rate})
 
         if (step + 1) % tcfg.eval_interval == 0 or step == tcfg.max_steps - 1:
+            if world_size > 1:
+                dist.barrier()
+            if rank != 0:
+                if world_size > 1:
+                    dist.barrier()
+                continue
             metrics = evaluate(model, val_ids, mcfg, tcfg)
             print(f"[jagx] evaluation @ {step}: {metrics}")
             history.append({"step": step, **metrics})
@@ -207,6 +235,11 @@ def train(
                     print(f"[jagx] early stop: validation plateau (best {best_val:.4f} at {best_step})")
                     break
 
+    if rank != 0:
+        if world_size > 1:
+            dist.barrier()
+        return {"rank": rank, "status": "training_complete"}
+
     if (out / "checkpoint_best.pt").exists():
         best = torch.load(out / "checkpoint_best.pt", map_location=device, weights_only=False)
         torch.save(
@@ -227,7 +260,45 @@ def train(
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"[jagx] complete: {summary}")
+    if world_size > 1:
+        dist.barrier()
     return summary
+
+
+def train(
+    mcfg: ModelConfig,
+    tcfg: TrainConfig,
+    data_dir: str | Path,
+    resume: str | None = None,
+) -> dict:
+    """Train on one device or under torchrun with DistributedDataParallel."""
+    world_size = int(os.environ.get("WORLD_SIZE", "1"))
+    rank = int(os.environ.get("RANK", "0"))
+    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    initialized_here = False
+    if world_size > 1:
+        if not dist.is_available():
+            raise RuntimeError("This PyTorch build does not include distributed training support.")
+        if tcfg.device.startswith("cuda"):
+            if not torch.cuda.is_available():
+                raise RuntimeError("torchrun requested CUDA distributed training, but CUDA is unavailable.")
+            torch.cuda.set_device(local_rank)
+            device = torch.device("cuda", local_rank)
+            backend = "nccl"
+        else:
+            device = torch.device(tcfg.device)
+            backend = "gloo"
+        if not dist.is_initialized():
+            dist.init_process_group(backend=backend, init_method="env://")
+            initialized_here = True
+    else:
+        device = torch.device(tcfg.device)
+    try:
+        _preflight(mcfg, TrainConfig(**{**tcfg.to_dict(), "device": str(device)}))
+        return _train_impl(mcfg, tcfg, data_dir, device, rank, world_size, resume=resume)
+    finally:
+        if initialized_here and dist.is_initialized():
+            dist.destroy_process_group()
 
 
 def main() -> None:
