@@ -65,3 +65,13 @@ def test_training_rejects_small_corpus_before_model_allocation(tmp_path):
                                min_train_tokens=1000)
     with pytest.raises(RuntimeError, match="Insufficient training tokens"):
         train(model, train_config, tmp_path)
+
+
+def test_training_config_accepts_fsdp2_strategy():
+    config = TrainConfig(distributed_strategy="fsdp")
+    assert config.distributed_strategy == "fsdp"
+
+
+def test_training_config_rejects_unknown_distributed_strategy():
+    with pytest.raises(ValueError, match="distributed_strategy"):
+        TrainConfig(distributed_strategy="zero")

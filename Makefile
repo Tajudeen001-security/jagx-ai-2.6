@@ -1,4 +1,4 @@
-.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b streaming-data train-2b-multi
+.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b streaming-data train-2b-multi train-2b-fsdp
 
 PY ?= python3
 CONFIG ?= configs/nano.json

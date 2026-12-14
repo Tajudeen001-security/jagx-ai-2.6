@@ -45,6 +45,25 @@ def _apply_fsdp2(model: JagXModel) -> JagXModel:
     return model
 
 
+def _fsdp_clip_grad_norm(model, max_norm: float, device: torch.device) -> torch.Tensor:
+    """Clip globally across non-overlapping FSDP2 parameter shards."""
+    local_squared_norm = torch.zeros((), device=device, dtype=torch.float64)
+    gradients = []
+    for parameter in model.parameters():
+        if parameter.grad is None:
+            continue
+        gradient = parameter.grad
+        local_gradient = gradient.to_local() if hasattr(gradient, "to_local") else gradient
+        gradients.append(local_gradient)
+        local_squared_norm += local_gradient.detach().to(torch.float64).pow(2).sum()
+    dist.all_reduce(local_squared_norm, op=dist.ReduceOp.SUM)
+    total_norm = local_squared_norm.sqrt()
+    coefficient = (max_norm / (total_norm + 1e-6)).clamp(max=1.0)
+    for gradient in gradients:
+        gradient.mul_(coefficient.to(dtype=gradient.dtype))
+    return total_norm
+
+
 def _fsdp_state_dict(model, optimizer):
     from torch.distributed.checkpoint.state_dict import get_state_dict
     return get_state_dict(model, optimizer)
@@ -224,8 +243,11 @@ def _train_impl(
 
     out = Path(tcfg.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    mcfg.save(out / "model_config.json")
-    tcfg.save(out / "train_config.json")
+    if rank == 0:
+        mcfg.save(out / "model_config.json")
+        tcfg.save(out / "train_config.json")
+    if world_size > 1:
+        dist.barrier()
 
     model = JagXModel(mcfg).to(device)
     n_params = model.num_params()
@@ -329,7 +351,7 @@ def _train_impl(
             accumulated_loss += loss.detach().float().item() / tcfg.grad_accum
 
         if strategy == "fsdp":
-            model.clip_grad_norm_(tcfg.grad_clip)
+            _fsdp_clip_grad_norm(model, tcfg.grad_clip, device)
         else:
             torch.nn.utils.clip_grad_norm_(model.parameters(), tcfg.grad_clip)
         optimizer.step()
