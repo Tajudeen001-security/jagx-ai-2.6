@@ -9,6 +9,8 @@ import argparse
 import hashlib
 import json
 import shutil
+import sqlite3
+import tempfile
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -103,6 +105,35 @@ class _ShardWriter:
                 path.unlink(missing_ok=True)
 
 
+class _DiskDocumentDeduplicator:
+    """Disk-backed global document hash index with bounded Python memory."""
+    def __init__(self, directory: Path) -> None:
+        self._temporary = tempfile.TemporaryDirectory(prefix=".jagx-dedup-", dir=directory)
+        database = Path(self._temporary.name) / "documents.sqlite3"
+        self._connection = sqlite3.connect(database)
+        self._connection.execute("PRAGMA journal_mode=OFF")
+        self._connection.execute("PRAGMA synchronous=OFF")
+        self._connection.execute("PRAGMA temp_store=FILE")
+        self._connection.execute("PRAGMA cache_size=-8192")
+        self._connection.execute("CREATE TABLE seen (digest TEXT PRIMARY KEY) WITHOUT ROWID")
+        self.count = 0
+
+    def add(self, digest: str) -> bool:
+        cursor = self._connection.execute(
+            "INSERT OR IGNORE INTO seen (digest) VALUES (?)", (digest,)
+        )
+        if cursor.rowcount == 1:
+            self.count += 1
+            return True
+        return False
+
+    def close(self) -> None:
+        try:
+            self._connection.close()
+        finally:
+            self._temporary.cleanup()
+
+
 def build_streaming_corpus(
     manifest_paths: list[str],
     tokenizer_path: str,
@@ -150,7 +181,7 @@ def build_streaming_corpus(
         "train": _ShardWriter(output, "train", shard_tokens),
         "val": _ShardWriter(output, "val", shard_tokens),
     }
-    seen_documents: set[str] = set()
+    seen_documents = _DiskDocumentDeduplicator(output)
     language_unique_counts: dict[str, int] = defaultdict(int)
     language_stats: dict[str, dict[str, int]] = defaultdict(
         lambda: {"source_documents": 0, "duplicate_documents": 0,
@@ -195,10 +226,9 @@ def build_streaming_corpus(
                     file_record["documents_seen"] += 1
                     normalized = " ".join(document.split())
                     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-                    if digest in seen_documents:
+                    if not seen_documents.add(digest):
                         stats["duplicate_documents"] += 1
                         continue
-                    seen_documents.add(digest)
                     ids = tokenizer.encode(document, add_bos=True, add_eos=True)
                     # Guarantee a train and validation example for every language
                     # with at least two unique documents, without buffering the corpus.
@@ -222,6 +252,7 @@ def build_streaming_corpus(
     finally:
         for writer in writers.values():
             writer.close()
+        seen_documents.close()
 
     train_tokens = writers["train"].written
     val_tokens = writers["val"].written
@@ -254,7 +285,7 @@ def build_streaming_corpus(
         "deduplication": "global normalized-document SHA-256",
         "train_tokens": train_tokens,
         "validation_tokens": val_tokens,
-        "unique_documents": len(seen_documents),
+        "unique_documents": seen_documents.count,
         "languages": dict(sorted(language_stats.items())),
         "sources": source_records,
         "shards": shard_records,
