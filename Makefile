@@ -1,4 +1,4 @@
-.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b streaming-data
+.PHONY: tool-registry help install data train eval serve test pipeline clean local-doctor local-chat local-serve local-train audit-corpus validate-corpus own-train dev-web dev-python workstation-tools multilingual-data multilingual-train train-2b streaming-data train-2b-multi
 
 PY ?= python3
 CONFIG ?= configs/nano.json
@@ -14,6 +14,7 @@ VOCAB_SIZE ?= 4096
 CHECKPOINT ?= runs/jagx-nano-2.6m/checkpoint.pt
 TOKENIZER ?= $(DATA_DIR)/tokenizer.json
 ALLOWED_LICENSES ?=
+GPUS ?= 2
 
 help:
 	@echo "JagX Intelligence — local-first training and inference"
@@ -26,7 +27,8 @@ help:
 	@echo "  make serve         start the inference server"
 	@echo "  make multilingual-data MANIFESTS='yo.json ha.json ig.json'  legacy small-corpus builder"
 	@echo "  make streaming-data MANIFESTS='...' TOKENIZER=... ALLOWED_LICENSES='CC0'  stream audited shards"
-	@echo "  make train-2b DATA_DIR=data/processed/jagx-streaming  train 2B on qualified GPU hardware"
+	@echo "  make train-2b DATA_DIR=data/processed/jagx-streaming  train 2B on one qualified GPU"
+	@echo "  make train-2b-multi GPUS=4 DATA_DIR=data/processed/jagx-streaming  distributed 2B training with torchrun"
 	@echo "  make test          run the test suite"
 	@echo "  make clean         remove generated training artifacts"
 
@@ -66,6 +68,10 @@ multilingual-train: multilingual-data
 train-2b:
 	$(PY) -m jagx.train --config configs/jagx-2b-native.json --data-dir $(DATA_DIR)
 	$(PY) -m jagx.benchmark --checkpoint runs/jagx-2b-native/checkpoint.pt --tokenizer $(DATA_DIR)/tokenizer.json --device cuda
+
+train-2b-multi:
+	@if [ $(GPUS) -lt 2 ]; then echo "Set GPUS to at least 2"; exit 2; fi
+	torchrun --standalone --nproc_per_node=$(GPUS) -m jagx.train --config configs/jagx-2b-native.json --data-dir $(DATA_DIR)
 
 own-train: audit-corpus validate-corpus
 	$(PY) -m jagx.prepare --source file --input $(CORPUS) --out $(DATA_DIR)
