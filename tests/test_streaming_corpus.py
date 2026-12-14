@@ -71,6 +71,27 @@ def test_streaming_builder_detects_source_tampering(tmp_path: Path):
         )
 
 
+
+def test_streaming_builder_deduplicates_globally_without_in_memory_hash_set(tmp_path: Path):
+    first = _manifest(
+        tmp_path, "first.txt", "yo",
+        "E kaaro gbogbo eniyan.\\n\\nBawo ni o se wa?",
+    )
+    second = _manifest(
+        tmp_path, "second.txt", "yo",
+        "E   kaaro   gbogbo eniyan.\\n\\nA n ko ede Yoruba.",
+    )
+    tokenizer = tmp_path / "tokenizer.json"
+    _tokenizer(tokenizer)
+    output = tmp_path / "out"
+    result = build_streaming_corpus(
+        [str(first), str(second)], str(tokenizer), str(output),
+        allowed_licenses={"CC0"}, val_fraction=0.5, shard_tokens=20,
+    )
+    assert result["unique_documents"] == 3
+    assert result["languages"]["yo"]["duplicate_documents"] == 1
+    assert not list(output.glob(".jagx-dedup-*"))
+
 def test_load_shards_reads_across_boundaries(tmp_path: Path):
     np.asarray([1, 2, 3], dtype=np.uint16).tofile(tmp_path / "train-00000.bin")
     np.asarray([4, 5, 6, 7], dtype=np.uint16).tofile(tmp_path / "train-00001.bin")
