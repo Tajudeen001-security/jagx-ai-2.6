@@ -132,3 +132,14 @@ Implementation must use JagX-owned/native audio models and datasets with
 documented consent and licensing. No external AI voice provider fallback is
 part of the native-only architecture. Until the native speech model is built
 and evaluated, JagX must not advertise natural voice conversation as available.
+
+
+## Native audio implementation status
+
+The repository now contains a validated, versioned configuration contract for
+the planned native audio subsystem. It records provisional sample-rate,
+acoustic-frame, codec-token, streaming and speaker-conditioning parameters.
+This is configuration groundwork only: there is still no native speech model,
+neural codec, speech recognizer, vocoder, microphone streaming loop or generated
+audio output. The configuration deliberately disables voice cloning and
+requires consent and license metadata for training sources.

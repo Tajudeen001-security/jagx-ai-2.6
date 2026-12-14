@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "implementation_status": "specification_only",
+  "sample_rate": 24000,
+  "frame_hop_samples": 256,
+  "mel_bins": 100,
+  "text_vocab_size": 32000,
+  "codec_codebooks": 8,
+  "codec_codebook_size": 1024,
+  "max_audio_seconds": 20,
+  "streaming_chunk_ms": 500,
+  "target_first_audio_ms": 700,
+  "speaker_embedding_dim": 256,
+  "allow_voice_cloning": false,
+  "require_dataset_consent": true,
+  "require_license_metadata": true
+}
