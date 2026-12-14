@@ -203,37 +203,44 @@ def _train_impl(
             history.append({"step": step, "train_loss": accumulated_loss, "lr": learning_rate})
 
         if (step + 1) % tcfg.eval_interval == 0 or step == tcfg.max_steps - 1:
+            should_stop = False
+            if rank == 0:
+                metrics = evaluate(model, val_ids, mcfg, tcfg)
+                print(f"[jagx] evaluation @ {step}: {metrics}")
+                history.append({"step": step, **metrics})
+                checkpoint = {
+                    "model": model.state_dict(),
+                    "optimizer": optimizer.state_dict(),
+                    "step": step,
+                    "model_config": mcfg.to_dict(),
+                    "train_config": tcfg.to_dict(),
+                }
+                torch.save(checkpoint, out / "checkpoint.pt")
+                if metrics["val_loss"] < best_val:
+                    best_val = metrics["val_loss"]
+                    best_step = step
+                    no_improve = 0
+                    torch.save(
+                        {"model": model.state_dict(), "model_config": mcfg.to_dict(),
+                         "train_config": tcfg.to_dict(), "step": step},
+                        out / "checkpoint_best.pt",
+                    )
+                else:
+                    no_improve += 1
+                    should_stop = bool(
+                        tcfg.early_stop_patience
+                        and no_improve >= tcfg.early_stop_patience
+                    )
+                    if should_stop:
+                        print(f"[jagx] early stop: validation plateau (best {best_val:.4f} at {best_step})")
             if world_size > 1:
-                dist.barrier()
-            if rank != 0:
-                if world_size > 1:
-                    dist.barrier()
-                continue
-            metrics = evaluate(model, val_ids, mcfg, tcfg)
-            print(f"[jagx] evaluation @ {step}: {metrics}")
-            history.append({"step": step, **metrics})
-            checkpoint = {
-                "model": model.state_dict(),
-                "optimizer": optimizer.state_dict(),
-                "step": step,
-                "model_config": mcfg.to_dict(),
-                "train_config": tcfg.to_dict(),
-            }
-            torch.save(checkpoint, out / "checkpoint.pt")
-            if metrics["val_loss"] < best_val:
-                best_val = metrics["val_loss"]
-                best_step = step
-                no_improve = 0
-                torch.save(
-                    {"model": model.state_dict(), "model_config": mcfg.to_dict(),
-                     "train_config": tcfg.to_dict(), "step": step},
-                    out / "checkpoint_best.pt",
+                stop_flag = torch.tensor(
+                    [1 if should_stop else 0], device=device, dtype=torch.int32
                 )
-            else:
-                no_improve += 1
-                if tcfg.early_stop_patience and no_improve >= tcfg.early_stop_patience:
-                    print(f"[jagx] early stop: validation plateau (best {best_val:.4f} at {best_step})")
-                    break
+                dist.broadcast(stop_flag, src=0)
+                should_stop = bool(stop_flag.item())
+            if should_stop:
+                break
 
     if rank != 0:
         if world_size > 1:
