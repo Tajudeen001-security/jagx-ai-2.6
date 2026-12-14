@@ -75,3 +75,22 @@ def test_training_config_accepts_fsdp2_strategy():
 def test_training_config_rejects_unknown_distributed_strategy():
     with pytest.raises(ValueError, match="distributed_strategy"):
         TrainConfig(distributed_strategy="zero")
+
+
+
+def test_fsdp_host_init_memory_estimate_includes_world_size_and_headroom():
+    from jagx.train import _estimate_fsdp_host_init_bytes
+
+    one_rank = _estimate_fsdp_host_init_bytes(1_000, 2)
+    two_ranks = _estimate_fsdp_host_init_bytes(1_000, 4)
+    assert one_rank == 12_000
+    assert two_ranks == 24_000
+
+
+def test_fsdp_host_init_memory_estimate_rejects_invalid_inputs():
+    from jagx.train import _estimate_fsdp_host_init_bytes
+
+    with pytest.raises(ValueError, match="invalid"):
+        _estimate_fsdp_host_init_bytes(0, 2)
+    with pytest.raises(ValueError, match="invalid"):
+        _estimate_fsdp_host_init_bytes(1_000, 1)

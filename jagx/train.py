@@ -8,6 +8,7 @@ import os
 import random
 import tempfile
 import time
+import warnings
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -26,6 +27,46 @@ from .tokenizer import BPETokenizer
 
 
 CHECKPOINT_VERSION = 3
+
+
+
+def _estimate_fsdp_host_init_bytes(num_params: int, world_size: int,
+                                   safety_factor: float = 1.5) -> int:
+    """Estimate aggregate host RAM for one FP32 model copy per FSDP rank."""
+    if num_params <= 0 or world_size < 2 or safety_factor < 1.0:
+        raise ValueError("invalid FSDP host-memory estimate inputs")
+    return math.ceil(num_params * 4 * world_size * safety_factor)
+
+
+def _fsdp_host_memory_preflight(mcfg: ModelConfig, world_size: int) -> None:
+    """Refuse CPU-first FSDP initialization when Linux reports insufficient RAM."""
+    required = _estimate_fsdp_host_init_bytes(mcfg.num_params(), world_size)
+    try:
+        with open("/proc/meminfo", "r", encoding="ascii") as handle:
+            fields = {}
+            for line in handle:
+                key, separator, value = line.partition(":")
+                if separator and key in {"MemAvailable"}:
+                    fields[key] = int(value.strip().split()[0]) * 1024
+        available = fields.get("MemAvailable")
+    except (OSError, ValueError, IndexError):
+        available = None
+
+    if available is None:
+        warnings.warn(
+            "Could not read /proc/meminfo; CPU-first FSDP initialization may "
+            "need about "
+            f"{required / (1024 ** 3):.1f} GiB of available host RAM.",
+            RuntimeWarning,
+        )
+        return
+    if available < required:
+        raise RuntimeError(
+            "Insufficient available host RAM for CPU-first FSDP2 initialization: "
+            f"{available / (1024 ** 3):.1f} GiB available; estimated requirement "
+            f"{required / (1024 ** 3):.1f} GiB "
+            f"({world_size} full FP32 model copies plus 50% headroom)."
+        )
 
 
 def _apply_fsdp2(model: JagXModel) -> JagXModel:
@@ -249,13 +290,16 @@ def _train_impl(
     if world_size > 1:
         dist.barrier()
 
-    model = JagXModel(mcfg).to(device)
-    n_params = model.num_params()
     strategy = tcfg.distributed_strategy
+    n_params = mcfg.num_params()
     if strategy == "fsdp":
         if world_size < 2 or device.type != "cuda":
             raise RuntimeError("FSDP2 training requires torchrun with at least two CUDA ranks.")
-        model = _apply_fsdp2(model)
+        # Keep the full initial model on host RAM; FSDP2 shards parameters onto
+        # the CUDA device during fully_shard, avoiding a full-model GPU peak.
+        model = _apply_fsdp2(JagXModel(mcfg))
+    else:
+        model = JagXModel(mcfg).to(device)
     if rank == 0:
         print(f"[jagx] native parameters: {n_params:,}  device={device} precision={tcfg.precision} strategy={strategy} world_size={world_size}")
         print(f"[jagx] train tokens: {len(train_ids):,}  validation tokens: {len(val_ids):,}")
@@ -508,6 +552,8 @@ def train(
         device = torch.device(tcfg.device)
     try:
         _preflight(mcfg, TrainConfig(**{**tcfg.to_dict(), "device": str(device)}))
+        if tcfg.distributed_strategy == "fsdp":
+            _fsdp_host_memory_preflight(mcfg, world_size)
         return _train_impl(mcfg, tcfg, data_dir, device, rank, world_size, resume=resume)
     finally:
         if initialized_here and dist.is_initialized():

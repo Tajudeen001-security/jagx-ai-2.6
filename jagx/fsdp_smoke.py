@@ -83,7 +83,7 @@ def main() -> None:
             d_ff=64, max_seq_len=16, dropout=0.0, tie_weights=True,
             gradient_checkpointing=False,
         )
-        model = JagXModel(cfg).to(device)
+        model = JagXModel(cfg)
         if model.lm_head.weight is not model.tok_emb.weight:
             raise RuntimeError("Tied embedding/output weight check failed before sharding.")
         model = _apply_fsdp2(model)

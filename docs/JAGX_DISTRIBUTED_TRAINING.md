@@ -95,3 +95,23 @@ are restored. It does not need the 2B corpus or the 70 GiB preflight.
 This is a GPU/NCCL integration test, not a CPU substitute. It does not establish
 2B memory fit, throughput, long-run stability, or model quality. Adding the
 test to the repository does not mean it has been executed.
+
+
+## FSDP2 initialization memory behavior
+
+The FSDP2 trainer now constructs the initial model on CPU and applies
+`fully_shard` before any full-model CUDA copy. PyTorch's FSDP2 API moves the
+sharded parameters to the device mesh during sharding. This avoids the previous
+full-model-on-every-GPU initialization peak; it does **not** eliminate the
+initial full model copy in host RAM.
+
+The trainer estimates host RAM as FP32 parameter bytes multiplied by the rank
+count and 1.5x headroom, and checks Linux `MemAvailable` before allocating the
+model. For the 2,013,382,656-parameter target, that is approximately 11.25 GiB
+per rank, or 45 GiB across four ranks. If `/proc/meminfo` is unavailable, the
+trainer warns instead of pretending the memory check succeeded.
+
+This CPU-first initialization change is not yet validated on CUDA hardware.
+The two-GPU FSDP2 smoke test now follows the same CPU-construction path. Keep
+the 70 GiB per-GPU preflight unchanged until the smoke test and representative
+memory measurements pass.
