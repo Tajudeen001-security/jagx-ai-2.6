@@ -245,10 +245,9 @@ def load_shards(directory: str | Path, split: str) -> ShardedTokenArray | np.nda
 
 def batch_iterator(
     data: np.ndarray, batch_size: int, seq_len: int, seed: int = 0,
-    rng: np.random.Generator | None = None,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
-    """Yield (x, y) batches; an explicit Generator makes sampler state resumable."""
-    rng = rng if rng is not None else np.random.default_rng(seed)
+    """Yield (x, y) int64 batches where y is x shifted by one token."""
+    rng = np.random.default_rng(seed)
     count = len(data) - seq_len - 1
     if count <= 0:
         raise ValueError(f"corpus too small: {len(data)} tokens, need > {seq_len + 1}")

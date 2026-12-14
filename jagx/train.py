@@ -218,10 +218,11 @@ def _train_impl(
         if rank == 0:
             print(f"[jagx] resumed from {resume} at step {start_step}")
     if resume_rng_states:
-        if rank >= len(resume_rng_states):
+        saved_world_size = int(checkpoint.get("world_size", len(resume_rng_states)))
+        if saved_world_size != world_size or len(resume_rng_states) != world_size:
             raise RuntimeError(
-                "Checkpoint was saved with fewer distributed ranks than this resume run; "
-                "resume with the original world size."
+                f"Checkpoint world_size is {saved_world_size}, but this run uses "
+                f"{world_size}; resume with the original number of ranks."
             )
         _restore_rng_state(resume_rng_states[rank], batch_rng, device)
     elif resume and rank == 0:
@@ -324,15 +325,7 @@ def _train_impl(
 
     if (out / "checkpoint_best.pt").exists():
         best = torch.load(out / "checkpoint_best.pt", map_location=device, weights_only=False)
-        _atomic_torch_save(
-            {"checkpoint_version": CHECKPOINT_VERSION,
-             "model": best["model"], "optimizer": optimizer.state_dict(),
-             "step": best["step"], "model_config": mcfg.to_dict(),
-             "train_config": tcfg.to_dict(), "world_size": world_size,
-             "rng_states": gathered_rng_states if "gathered_rng_states" in locals()
-                 else [_capture_rng_state(batch_rng, device)]},
-            out / "checkpoint.pt",
-        )
+        # Keep checkpoint.pt as the latest fully resumable state.
         model.load_state_dict(best["model"])
         final_step = best["step"]
 

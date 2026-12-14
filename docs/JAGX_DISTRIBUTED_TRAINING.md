@@ -37,25 +37,3 @@ to every rank.
 The Vercel Sandbox used for CPU-side tests is not a CUDA training host. A successful
 unit-test run does not demonstrate that GPU training has started or that the 2B
 model fits a given machine.
-
-
-## Checkpoint recovery
-
-Training checkpoints are written to a temporary file in the output directory and
-atomically replace the previous checkpoint only after serialization completes.
-A checkpoint includes a schema version, model/training configuration, optimizer
-state, completed step, world size, and per-rank Python, NumPy, sampler, and
-PyTorch RNG state (including the active CUDA device when applicable).
-
-Resume using the same model configuration and distributed world size:
-
-```bash
-torchrun --standalone --nproc_per_node=4 -m jagx.train \
-  --config configs/jagx-2b-native.json \
-  --data-dir data/processed/jagx-streaming \
-  --resume runs/jagx-2b-native/checkpoint.pt
-```
-
-Older checkpoints without RNG metadata remain loadable, but continue from a fresh
-seeded sampler and therefore are not bitwise reproducible. A resume checkpoint
-with a mismatched model configuration is rejected.

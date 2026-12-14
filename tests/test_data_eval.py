@@ -49,3 +49,24 @@ def test_score_exact():
 def test_score_contains():
     assert score_contains("The capital is Abuja.", "Abuja") == 1.0
     assert score_contains("Lagos", "Abuja") == 0.0
+
+
+
+def test_batch_iterator_restores_sampler_state():
+    import numpy as np
+    from jagx.data import batch_iterator
+
+    data = np.arange(500, dtype=np.uint16)
+    rng = np.random.default_rng(123)
+    iterator = batch_iterator(data, batch_size=2, seq_len=8, rng=rng)
+    next(iterator)
+    saved_state = rng.bit_generator.state
+    expected = next(iterator)
+
+    resumed_rng = np.random.default_rng(999)
+    resumed_rng.bit_generator.state = saved_state
+    resumed_iterator = batch_iterator(data, batch_size=2, seq_len=8, rng=resumed_rng)
+    actual = next(resumed_iterator)
+
+    assert np.array_equal(expected[0], actual[0])
+    assert np.array_equal(expected[1], actual[1])
