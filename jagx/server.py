@@ -223,10 +223,15 @@ def completions(req: CompletionRequest) -> dict:
 @app.post("/v1/chat")
 def chat(req: ChatRequest) -> dict:
     parts = []
+    role_labels = {
+        "system": "System instructions",
+        "user": "Question",
+        "assistant": "Answer",
+    }
     for message in req.messages:
-        if message.role not in {"system", "user", "assistant"}:
+        if message.role not in role_labels:
             raise HTTPException(422, "Message role must be system, user, or assistant.")
-        label = "Question" if message.role == "user" else "Answer"
+        label = role_labels[message.role]
         parts.append(f"{label}: {message.content}")
     prompt = "\n".join(parts) + "\nAnswer: "
     result = _complete(prompt, req.max_new_tokens, req.temperature, 40)

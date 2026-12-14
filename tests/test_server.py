@@ -66,6 +66,37 @@ def test_chat_uses_local_checkpoint(client):
     assert response.json()["message"]["role"] == "assistant"
 
 
+def test_chat_preserves_system_and_assistant_roles(client, monkeypatch):
+    from jagx import server
+
+    captured = {}
+
+    def capture(prompt, max_new_tokens, temperature, top_k):
+        captured["prompt"] = prompt
+        return {"text": "Ready.", "prompt_tokens": 1, "completion_tokens": 1,
+                "finish_reason": "stop"}
+
+    monkeypatch.setattr(server, "_complete", capture)
+    response = client.post("/v1/chat", json={
+        "messages": [
+            {"role": "system", "content": "Follow the user's requested format."},
+            {"role": "user", "content": "Give me a short greeting."},
+            {"role": "assistant", "content": "Previous response."},
+            {"role": "user", "content": "Now continue."},
+        ],
+        "max_new_tokens": 4,
+    })
+
+    assert response.status_code == 200
+    assert captured["prompt"] == (
+        "System instructions: Follow the user's requested format.\n"
+        "Question: Give me a short greeting.\n"
+        "Answer: Previous response.\n"
+        "Question: Now continue.\n"
+        "Answer: "
+    )
+
+
 def test_index_is_native_only(client):
     response = client.get("/")
     assert response.status_code == 200
